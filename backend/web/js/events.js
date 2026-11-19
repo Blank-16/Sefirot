@@ -129,6 +129,14 @@ window.addEventListener("message", async (event) => {
   if (
     event.source === $("#preview").contentWindow &&
     event.data &&
+    event.data.type === "vault-ready"
+  ) {
+    state.previewReady = true;
+    return;
+  }
+  if (
+    event.source === $("#preview").contentWindow &&
+    event.data &&
     event.data.type === "vault-scroll" &&
     Number.isFinite(event.data.y)
   ) {

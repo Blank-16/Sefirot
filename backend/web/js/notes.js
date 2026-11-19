@@ -51,65 +51,81 @@ function renderNode(node, depth) {
   </div>`;
 }
 
+// Every render step runs on its own: a failure in one panel is logged and must never
+// stop the note, the reading view or the view switch from appearing.
+function guarded(label, step) {
+  try {
+    step();
+  } catch (error) {
+    console.error(`openNote: ${label} failed`, error);
+  }
+}
+
 async function openNote(notePath) {
   if (state.dirty && state.currentPath) await saveNote();
   const note = await api(`/api/notes?path=${encodeURIComponent(notePath)}`);
   if (state.currentPath !== note.path)
     state.previewScroll = { path: note.path, y: 0 };
   state.currentPath = note.path;
-  state.content = note.content;
-  state.renderedHtml = note.renderedHtml;
+  state.content = note.content || "";
+  state.renderedHtml = note.renderedHtml || "";
   state.contentHash = note.contentHash || "";
   state.headings = note.headings || [];
   state.externalConflict = false;
-  applyResearchMode(isResearchMode(note.path));
-  if (!state.tabs.includes(note.path)) state.tabs.push(note.path);
-  persistTabs();
-  renderTabs();
-  state.isMarkdown = note.isMarkdown;
+  state.isMarkdown = !!note.isMarkdown;
   state.dirty = false;
-  $("#editor").value = state.content;
-  $("#authorMode").value = state.isMarkdown ? "markdown" : "html";
-  $("#editorModeLabel").textContent = state.isMarkdown
-    ? "Markdown source"
-    : "HTML source";
-  $("#breadcrumb").textContent = note.path;
-  $("#propPath").textContent = note.path;
-  renderSummary(note);
-  $("#noteOutline").innerHTML =
-    (note.headings || [])
+  guarded("tabs", () => {
+    if (!state.tabs.includes(note.path)) state.tabs.push(note.path);
+    persistTabs();
+    renderTabs();
+  });
+  guarded("research mode", () => applyResearchMode(isResearchMode(note.path)));
+  guarded("editor", () => {
+    $("#editor").value = state.content;
+    $("#authorMode").value = state.isMarkdown ? "markdown" : "html";
+    $("#editorModeLabel").textContent = state.isMarkdown
+      ? "Markdown source"
+      : "HTML source";
+  });
+  guarded("properties", () => {
+    $("#breadcrumb").textContent = note.path;
+    $("#propPath").textContent = note.path;
+    $("#propFormat").textContent = note.isMarkdown
+      ? "Markdown → HTML"
+      : "Raw HTML";
+    $("#noteType").textContent = note.type || "note";
+    $("#noteUpdated").textContent = note.updatedAt
+      ? new Date(note.updatedAt).toLocaleString()
+      : "—";
+    $("#noteTags").innerHTML = (note.tags || [])
       .map(
-        (h, i) =>
-          `<button class="block w-full truncate text-left text-[10px] text-zinc-500 hover:text-zinc-200" style="padding-left:${Math.min((h.level || 1) - 1, 5) * 8}px" data-outline-heading="${i}">${escapeHTML(h.text || h)}</button>`,
+        (tag) =>
+          `<button class="rounded-full border border-zinc-800 px-2 py-1 text-[10px] text-zinc-500 hover:text-zinc-200" data-tag-search="${escapeHTML(tag)}">${escapeHTML(tag)}</button>`,
       )
-      .join("") || '<span class="text-[10px] text-zinc-600">No headings</span>';
-  $("#propFormat").textContent = note.isMarkdown
-    ? "Markdown → HTML"
-    : "Raw HTML";
-  $("#noteType").textContent = note.type || "note";
-  $("#noteUpdated").textContent = note.updatedAt
-    ? new Date(note.updatedAt).toLocaleString()
-    : "—";
-  $("#noteTags").innerHTML = (note.tags || [])
-    .map(
-      (tag) =>
-        `<button class="rounded-full border border-zinc-800 px-2 py-1 text-[10px] text-zinc-500 hover:text-zinc-200" data-tag-search="${escapeHTML(tag)}">${escapeHTML(tag)}</button>`,
-    )
-    .join("");
-  $("#graphView").classList.add("hidden");
-  $("#homeView").classList.add("hidden");
-  state.page = "notes";
-  $("#emptyState").classList.add("hidden-pane");
-  $("#documentToolbar").classList.remove("hidden");
-  if (state.rightOpen) $("#rightSidebar").classList.remove("hidden-pane");
-  $("#workspace").classList.remove("hidden");
-  state.expanded.add(note.path.split("/").slice(0, -1).join("/"));
-  renderTree();
-  renderBacklinks(note.backlinks || []);
-  renderPreview();
-  applyView();
+      .join("");
+  });
+  guarded("summary", () => renderSummary(note));
+  guarded("outline", () => {
+    $("#noteOutline").innerHTML =
+      (note.headings || [])
+        .map(
+          (h, i) =>
+            `<button class="block w-full truncate text-left text-[10px] text-zinc-500 hover:text-zinc-200" style="padding-left:${Math.min((h.level || 1) - 1, 5) * 8}px" data-outline-heading="${i}">${escapeHTML(h.text || "")}</button>`,
+        )
+        .join("") ||
+      '<span class="text-[10px] text-zinc-600">No headings</span>';
+  });
+  guarded("tree", () => {
+    state.expanded.add(note.path.split("/").slice(0, -1).join("/"));
+    renderTree();
+  });
+  guarded("backlinks", () => renderBacklinks(note.backlinks || []));
+  showView("notes");
+  guarded("preview", renderPreview);
+  guarded("view", applyView);
   setStatus("Saved");
 }
+
 function renderSummary(note) {
   const short = note.summaryShort || note.summary || "No summary available.";
   let detail = note.summaryDetail || "";
@@ -143,7 +159,7 @@ function makePreviewDocument() {
     state.previewScroll && state.previewScroll.path === state.currentPath
       ? Math.max(0, Number(state.previewScroll.y) || 0)
       : 0;
-  const bridge = `<script>(function(){var restore=${scrollY};if(restore){var apply=function(){window.scrollTo(0,restore)};window.addEventListener('load',function(){apply();setTimeout(apply,120);setTimeout(apply,500)})}var tick=null;window.addEventListener('scroll',function(){if(tick)return;tick=setTimeout(function(){tick=null;parent.postMessage({type:'vault-scroll',y:window.scrollY},'*')},150)});document.addEventListener('click',function(e){const a=e.target.closest('[data-wikilink]');if(!a)return;e.preventDefault();parent.postMessage({type:'vault-wikilink',target:a.getAttribute('data-wikilink')},'*')});window.addEventListener('message',function(e){if(!e.data||e.data.type!=='vault-scroll-heading')return;const target=String(e.data.text||'').trim();const heading=[...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent.trim()===target);if(heading)heading.scrollIntoView({behavior:'smooth',block:'start'})})})();<\/script>`;
+  const bridge = `<script>(function(){parent.postMessage({type:'vault-ready'},'*');var restore=${scrollY};if(restore){var apply=function(){window.scrollTo(0,restore)};window.addEventListener('load',function(){apply();setTimeout(apply,120);setTimeout(apply,500)})}var tick=null;window.addEventListener('scroll',function(){if(tick)return;tick=setTimeout(function(){tick=null;parent.postMessage({type:'vault-scroll',y:window.scrollY},'*')},150)});document.addEventListener('click',function(e){const a=e.target.closest('[data-wikilink]');if(!a)return;e.preventDefault();parent.postMessage({type:'vault-wikilink',target:a.getAttribute('data-wikilink')},'*')});window.addEventListener('message',function(e){if(!e.data||e.data.type!=='vault-scroll-heading')return;const target=String(e.data.text||'').trim();const heading=[...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent.trim()===target);if(heading)heading.scrollIntoView({behavior:'smooth',block:'start'})})})();<\/script>`;
   const folder = state.currentPath.includes("/")
     ? state.currentPath
         .split("/")
@@ -207,8 +223,49 @@ function makePreviewDocument() {
     return html.replace(/<\/html\s*>/i, () => `${bridge}</html>`);
   return html + bridge;
 }
+let previewToken = 0;
+let previewRenderedAt = 0;
+
+// The preview reports back once its document has run. If that does not happen the frame is
+// replaced and loaded again (twice at most), so a frame that was stalled or discarded while it
+// was hidden cannot leave the reading view blank.
 function renderPreview() {
+  const token = ++previewToken;
+  state.previewReady = false;
+  previewRenderedAt = Date.now();
   $("#preview").srcdoc = makePreviewDocument();
+  watchPreview(token, 0);
+}
+
+function watchPreview(token, attempt) {
+  setTimeout(() => {
+    if (
+      token !== previewToken ||
+      state.previewReady ||
+      state.page !== "notes" ||
+      !$("#previewPane").offsetParent
+    )
+      return;
+    if (attempt >= 2) {
+      console.warn("The reading view did not finish loading.");
+      return;
+    }
+    const stale = $("#preview");
+    const fresh = stale.cloneNode(false);
+    fresh.removeAttribute("srcdoc");
+    stale.replaceWith(fresh);
+    fresh.srcdoc = makePreviewDocument();
+    watchPreview(token, attempt + 1);
+  }, 1500);
+}
+
+function ensurePreviewAlive() {
+  if (
+    state.currentPath &&
+    !state.previewReady &&
+    Date.now() - previewRenderedAt > 1500
+  )
+    renderPreview();
 }
 const narrowScreen = window.matchMedia("(max-width: 800px)");
 narrowScreen.addEventListener("change", () => {
@@ -230,6 +287,7 @@ function applyView() {
     btn.className = `view-btn ${active ? "bg-zinc-700 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`;
     btn.setAttribute("aria-pressed", String(active));
   });
+  if (view !== "edit") ensurePreviewAlive();
 }
 function markDirty() {
   state.content = $("#editor").value;
@@ -355,6 +413,37 @@ async function reloadExternalVersion() {
     if (e.status !== 404) showError(e);
   }
 }
+// Saves the unsaved editor text as a sibling note, then loads what is on disk, so neither version is lost.
+async function keepBothVersions() {
+  const original = state.currentPath;
+  const dot = original.lastIndexOf(".");
+  const stem = dot > 0 ? original.slice(0, dot) : original;
+  let copyPath = "";
+  for (let attempt = 1; attempt <= 20 && !copyPath; attempt++) {
+    const candidate = `${stem} (my edits${attempt > 1 ? ` ${attempt}` : ""}).html`;
+    try {
+      await api("/api/notes", {
+        method: "POST",
+        body: JSON.stringify({
+          path: candidate,
+          content: $("#editor").value,
+          isMarkdown: state.isMarkdown,
+          createOnly: true,
+        }),
+      });
+      copyPath = candidate;
+    } catch (error) {
+      if (error.status !== 409) throw error;
+    }
+  }
+  if (!copyPath) throw new Error("Could not find a free name for the copy.");
+  await reloadExternalVersion();
+  await refreshTree();
+  setStatus(`Your edits were saved as ${copyPath}`, "text-emerald-400");
+}
+$("#conflictKeepBoth").addEventListener("click", () =>
+  keepBothVersions().catch(showError),
+);
 $("#conflictReload").addEventListener("click", () =>
   reloadExternalVersion().catch(showError),
 );
@@ -412,13 +501,7 @@ function renderTabs() {
 }
 async function openHome() {
   if (state.dirty) await saveNote();
-  state.page = "home";
-  $("#workspace").classList.add("hidden");
-  $("#graphView").classList.add("hidden");
-  $("#documentToolbar").classList.add("hidden");
-  $("#rightSidebar").classList.add("hidden-pane");
-  $("#emptyState").classList.add("hidden-pane");
-  $("#homeView").classList.remove("hidden");
+  showView("home");
   try {
     const [recent, runs] = await Promise.all([
       api("/api/recent"),
