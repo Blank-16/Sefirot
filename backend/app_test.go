@@ -583,3 +583,83 @@ func TestLegacyWelcomeIsUpgradedOnlyWhenUntouched(t *testing.T) {
 		t.Fatal("an edited welcome note must never be overwritten")
 	}
 }
+
+func TestRawMarkdownEndpointForAgents(t *testing.T) {
+	a := newTestApp(t)
+	put := func(url, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("PUT", "http://127.0.0.1:43999"+url, strings.NewReader(body))
+		req.Host = "127.0.0.1:43999"
+		req.Header.Set("Content-Type", "text/markdown")
+		rec := httptest.NewRecorder()
+		a.h.ServeHTTP(rec, req)
+		return rec
+	}
+	md := "---\naliases: [Ansible tool]\ntags: [devops, ai-generated]\n---\n# Ansible\n\nAgentless automation with $x_1$ math and a [[Terraform]] link.\n\n```yaml\n- hosts: all\n```\n"
+	rec := put("/api/notes/markdown?path=DevOps/Ansible.md&createOnly=1", md)
+	expect(t, rec, 200)
+	var note map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &note)
+	if note["path"] != "DevOps/Ansible.html" || note["isMarkdown"] != true || note["content"] != md {
+		t.Fatalf("raw body must round-trip as Markdown source: %v", note)
+	}
+	if _, err := os.Stat(filepath.Join(a.vaultDir, "DevOps", "Ansible.html")); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, put("/api/notes/markdown?path=DevOps/Ansible.html&createOnly=1", md), 409)
+	hash := note["contentHash"].(string)
+	expect(t, put("/api/notes/markdown?path=DevOps/Ansible.html&expectedHash="+hash, md+"\nMore.\n"), 200)
+	expect(t, put("/api/notes/markdown?path=DevOps/Ansible.html&expectedHash="+hash, "stale write"), 409)
+	expect(t, put("/api/notes/markdown?path=notes.txt", "x"), 400)
+	expect(t, put("/api/notes/markdown?path=../escape.md", "x"), 400)
+	expect(t, put("/api/notes/markdown?path=.sefirot/x.md", "x"), 400)
+	rec, found := a.do(t, "GET", "/api/search?q=tag:ai-generated", nil)
+	expect(t, rec, 200)
+	_ = found
+	if !strings.Contains(rec.Body.String(), "DevOps/Ansible.html") {
+		t.Fatalf("the written note must be indexed immediately: %s", rec.Body.String())
+	}
+}
+
+func TestLegacyAgentGuidesUpgradedOnlyWhenUntouched(t *testing.T) {
+	a := newTestApp(t)
+	legacy := "old guide text"
+	sum := sha256.Sum256([]byte(legacy))
+	key := hex.EncodeToString(sum[:])
+	legacyGuideHashes[key] = true
+	defer delete(legacyGuideHashes, key)
+	os.WriteFile(filepath.Join(a.vaultDir, "AGENTS.md"), []byte(legacy), 0o644)
+	os.WriteFile(filepath.Join(a.vaultDir, "CLAUDE.md"), []byte(legacy+" with my own rules"), 0o644)
+	if err := a.upgradeLegacyGuides(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(a.vaultDir, "AGENTS.md"))
+	if string(got) != agentGuide || !strings.Contains(agentGuide, "sefirot-guide v2") {
+		t.Fatal("an untouched legacy guide must be replaced")
+	}
+	kept, _ := os.ReadFile(filepath.Join(a.vaultDir, "CLAUDE.md"))
+	if !strings.Contains(string(kept), "my own rules") {
+		t.Fatal("an edited guide must never be overwritten")
+	}
+}
+
+func TestGraphSettingsAreValidated(t *testing.T) {
+	a := newTestApp(t)
+	rec, _ := a.do(t, "PUT", "/api/settings", map[string]any{"theme": "dark", "graph": map[string]any{"repelForce": 12.5, "showTags": true, "scope": "local", "depth": 2}})
+	expect(t, rec, 200)
+	_, got := a.do(t, "GET", "/api/settings", nil)
+	if got["graph"].(map[string]any)["repelForce"] != 12.5 {
+		t.Fatalf("graph settings not persisted: %v", got["graph"])
+	}
+	for name, bad := range map[string]map[string]any{
+		"range":   {"repelForce": 500},
+		"type":    {"showTags": "yes"},
+		"scope":   {"scope": "everywhere"},
+		"unknown": {"exec": true},
+		"nan":     {"linkWidth": "NaN"},
+	} {
+		rec, _ = a.do(t, "PUT", "/api/settings", map[string]any{"theme": "dark", "graph": bad})
+		if rec.Code != 400 {
+			t.Fatalf("%s: status = %d, want 400", name, rec.Code)
+		}
+	}
+}

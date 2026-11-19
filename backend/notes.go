@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -119,6 +120,34 @@ func (a *App) handleSaveNote(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, err)
 		return
 	}
+	a.saveNote(w, r, req)
+}
+
+const maxMarkdownBodyBytes = 4 << 20
+
+// handleSaveMarkdown accepts the raw Markdown as the request body, so scripts and AI
+// agents can write notes without JSON-escaping the text. Options are query parameters.
+func (a *App) handleSaveMarkdown(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMarkdownBodyBytes))
+	if err != nil {
+		jsonError(w, 413, errors.New("note exceeds 4 MiB"))
+		return
+	}
+	query := r.URL.Query()
+	notePath := strings.TrimSpace(query.Get("path"))
+	switch ext := strings.ToLower(path.Ext(notePath)); ext {
+	case ".html":
+	case ".md", ".markdown", "":
+		notePath = strings.TrimSuffix(notePath, path.Ext(notePath)) + ".html"
+	default:
+		jsonError(w, 400, fmt.Errorf("note path must end in .html or .md, not %s", ext))
+		return
+	}
+	truthy := func(v string) bool { return v == "1" || strings.EqualFold(v, "true") }
+	a.saveNote(w, r, noteRequest{Path: notePath, Content: string(body), IsMarkdown: true, CreateOnly: truthy(query.Get("createOnly")), ExpectedHash: query.Get("expectedHash"), Force: truthy(query.Get("force"))})
+}
+
+func (a *App) saveNote(w http.ResponseWriter, r *http.Request, req noteRequest) {
 	rel, err := indexing.SafeRelativePath(req.Path)
 	if err != nil {
 		jsonError(w, 400, err)

@@ -167,6 +167,9 @@ func main() {
 	if err := app.upgradeLegacyWelcome(); err != nil {
 		log.Printf("welcome note upgrade: %v", err)
 	}
+	if err := app.upgradeLegacyGuides(); err != nil {
+		log.Printf("agent guide upgrade: %v", err)
+	}
 	if err := app.seedAgentGuides(); err != nil {
 		log.Fatal(err)
 	}
@@ -263,6 +266,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/research/{id}/pdf", a.handleResearchUploadPDF)
 	mux.HandleFunc("DELETE /api/research/{id}/citations/{cid}", a.handleResearchDeleteCitation)
 	mux.HandleFunc("DELETE /api/research/{id}/annotations/{aid}", a.handleResearchDeleteAnnotation)
+	mux.HandleFunc("PUT /api/notes/markdown", a.handleSaveMarkdown)
 	mux.HandleFunc("GET /api/notes", a.handleGetNote)
 	mux.HandleFunc("POST /api/notes", a.handleSaveNote)
 	mux.HandleFunc("POST /api/notes/rename", a.handleRename)
