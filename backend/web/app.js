@@ -4,6 +4,7 @@
 // The current index.html loads these feature scripts directly with defer.
 const featureScripts = [
   "core",
+  "views",
   "notes",
   "research",
   "references",

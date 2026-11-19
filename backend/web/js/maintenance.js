@@ -28,15 +28,14 @@ function initDialogs() {
         const target =
           overlay.querySelector("input:not([type=hidden]),select,textarea") ||
           overlay.querySelector(FOCUSABLE);
-        if (target && overlay.id !== "terminalOverlay")
-          setTimeout(() => target.focus(), 0);
+        if (target) setTimeout(() => target.focus(), 0);
       } else if (!open && opener) {
         if (opener.isConnected) opener.focus();
         opener = null;
       }
     }).observe(overlay, { attributes: true, attributeFilter: ["class"] });
     overlay.addEventListener("keydown", (event) => {
-      if (event.key !== "Tab" || overlay.id === "terminalOverlay") return;
+      if (event.key !== "Tab") return;
       const items = [...overlay.querySelectorAll(FOCUSABLE)].filter(
         (el) => el.offsetParent !== null,
       );

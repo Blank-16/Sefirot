@@ -19,6 +19,9 @@ function setTheme(theme) {
   if (typeof queueSettingsSync === "function") queueSettingsSync();
   if (typeof state !== "undefined" && state.currentPath) renderPreview();
   $("#themeToggle").textContent = theme === "dark" ? "◐" : "◑";
+  document.dispatchEvent(
+    new CustomEvent("sefirot:theme", { detail: { theme } }),
+  );
 }
 setTheme(
   localStorage.getItem("sefirot-theme") ||
@@ -154,8 +157,14 @@ function applyTerminalProfiles(cfg) {
 }
 
 async function openTerminal() {
-  $("#terminalOverlay").classList.remove("hidden");
-  $("#terminalOverlay").classList.add("flex");
+  if (state.dirty) {
+    try {
+      await saveNote();
+    } catch {
+      /* the conflict dialog explains it; the terminal still opens */
+    }
+  }
+  showView("terminal");
   const cfg = await api("/api/terminal/config");
   terminal.token = cfg.token;
   applyTerminalProfiles(cfg);
@@ -286,11 +295,12 @@ async function refreshTerminalIndicator() {
   if (!button) return;
   try {
     const sessions = await liveTerminalSessions();
-    button.textContent = sessions.length
-      ? `Terminal (${sessions.length} running)`
-      : "Terminal";
+    button.dataset.running = String(sessions.length > 0);
+    button.title = sessions.length
+      ? `${sessions.length} terminal session${sessions.length === 1 ? "" : "s"} running`
+      : "";
   } catch {
-    button.textContent = "Terminal";
+    button.dataset.running = "false";
   }
 }
 
@@ -346,8 +356,6 @@ function sendTerminalResize() {
     );
 }
 async function closeTerminal() {
-  $("#terminalOverlay").classList.add("hidden");
-  $("#terminalOverlay").classList.remove("flex");
   const id = terminal.id;
   const socket = terminal.socket;
   terminal.closing = true;
@@ -375,15 +383,19 @@ $("#terminalOpen").addEventListener("click", () =>
   openTerminal().catch(showError),
 );
 $("#terminalStart").addEventListener("click", startTerminal);
-function hideTerminal() {
-  $("#terminalOverlay").classList.add("hidden");
-  $("#terminalOverlay").classList.remove("flex");
-}
-$("#terminalClose").addEventListener("click", hideTerminal);
 $("#terminalStop").addEventListener("click", () => closeTerminal());
-$("#terminalOverlay").addEventListener("click", (event) => {
-  if (event.target === $("#terminalOverlay")) hideTerminal();
+window.addEventListener("resize", () => {
+  if (state.page === "terminal") sendTerminalResize();
 });
-window.addEventListener("resize", sendTerminalResize);
+new ResizeObserver(() => {
+  if (state.page === "terminal") sendTerminalResize();
+}).observe($("#terminalOutput"));
+document.addEventListener("sefirot:view", (event) => {
+  if (event.detail.view !== "terminal") return;
+  setTimeout(() => {
+    sendTerminalResize();
+    terminal.term?.focus();
+  }, 40);
+});
 
 refreshTerminalIndicator();
