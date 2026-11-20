@@ -14,12 +14,7 @@
     <link
       rel="stylesheet"
       href="/tailwind.css"
-      onerror="
-        this.onerror = null;
-        const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4';
-        document.head.appendChild(s);
-      "
+      onerror="this.onerror=null;const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4';document.head.appendChild(s)"
     />
     <style>
       :root {
@@ -390,12 +385,12 @@
           </button>
           <button id="researchOpen" class="top-action">Papers</button>
           <button id="graphOpen" class="top-action">Graph</button>
+          <button id="terminalOpen" class="top-action">Terminal</button>
           <details class="tool-menu">
             <summary aria-label="More archive tools">
               Tools <span class="tool-menu-mark">⌄</span>
             </summary>
             <div class="tool-menu-popover">
-              <button id="terminalOpen">Terminal</button>
               <button id="aiContextCopy">Copy archive context</button>
               <button id="trashOpen">Trash</button>
               <div class="tool-menu-rule"></div>
@@ -571,113 +566,212 @@
               ＋ Create a note
             </button>
           </div>
-          <section id="graphView" class="hidden min-h-0 flex-1 flex-col">
-            <div
-              class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-3"
-            >
-              <div>
-                <div class="text-sm font-medium">Knowledge graph</div>
-                <p class="mt-0.5 text-[11px] text-zinc-500">
-                  Explore notes and their wiki-link relationships. Select a node
-                  to inspect its summary and neighbors.
-                </p>
-              </div>
-              <div class="flex items-center gap-2">
-                <input
-                  id="graphSearch"
-                  class="w-36 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs outline-none"
-                  placeholder="Find notes or tags…"
-                /><select
-                  id="graphScope"
-                  class="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-400"
-                >
+          <section
+            id="graphView"
+            class="hidden min-h-0 flex-1 flex-col"
+            aria-label="Graph view"
+          >
+            <div class="view-bar">
+              <div class="view-title">Graph view</div>
+              <div class="view-actions">
+                <select id="graphScope" aria-label="Graph scope">
                   <option value="global">Global</option>
-                  <option value="local">Local graph</option></select
-                ><button
-                  id="graphZoomOut"
-                  class="rounded-md border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400"
-                  title="Zoom out"
+                  <option value="local">Local graph</option>
+                </select>
+                <label id="graphDepthWrap" class="hidden"
+                  >Depth
+                  <input
+                    id="graphDepth"
+                    type="range"
+                    min="1"
+                    max="4"
+                    value="1"
+                    aria-label="Local graph depth"
+                  /><span id="graphDepthValue">1</span></label
                 >
-                  −</button
-                ><button
-                  id="graphZoomIn"
-                  class="rounded-md border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400"
-                  title="Zoom in"
+                <button id="graphReset" type="button">Reset view</button>
+                <button
+                  id="graphSettingsToggle"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="graphSettings"
+                  title="Graph settings"
+                  aria-label="Graph settings"
                 >
-                  +</button
-                ><button
-                  id="graphReset"
-                  class="rounded-md border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400"
-                >
-                  Reset view</button
-                ><button
-                  id="graphClose"
-                  class="rounded-md border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400"
-                >
-                  Back to note
+                  ⚙
                 </button>
               </div>
             </div>
-            <div class="flex min-h-0 flex-1">
-              <div
-                id="graphCanvasWrap"
-                class="relative min-w-0 flex-1 overflow-hidden bg-zinc-950"
-              >
-                <svg
-                  id="graphCanvas"
-                  class="h-full w-full"
-                  role="img"
-                  aria-label="Interactive note relationship graph"
-                ></svg>
-                <div
-                  class="absolute bottom-3 left-3 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-[10px] text-zinc-500"
+            <div id="graphCanvasWrap" class="graph-stage">
+              <canvas
+                id="graphCanvas"
+                tabindex="0"
+                role="application"
+                aria-label="Graph of notes and their links. Arrow keys move between notes, Enter opens the selected note."
+              ></canvas>
+              <div id="graphEmpty" class="graph-empty hidden">
+                No notes to show. Create notes and link them with
+                [[wiki-links]].
+              </div>
+              <div id="graphCard" class="graph-card hidden">
+                <button
+                  id="graphCardClose"
+                  type="button"
+                  class="graph-card-close"
+                  aria-label="Close"
                 >
-                  ● Selected　● Connected　● Other notes
+                  ×
+                </button>
+                <h2 id="graphNodeTitle"></h2>
+                <p id="graphNodePath"></p>
+                <p id="graphNodeSummary"></p>
+                <div id="graphNodeTags"></div>
+                <div class="graph-card-actions">
+                  <button id="graphOpenNote" type="button">Open note</button
+                  ><button id="graphFocusLocal" type="button">
+                    Local graph
+                  </button>
                 </div>
+                <div class="graph-card-label">Linked notes</div>
+                <div id="graphNeighbors"></div>
               </div>
               <aside
-                class="w-64 shrink-0 overflow-y-auto border-l border-zinc-800 p-4"
+                id="graphSettings"
+                class="graph-panel hidden"
+                aria-label="Graph settings"
               >
-                <div
-                  class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500"
-                >
-                  Selected document
-                </div>
-                <h2
-                  id="graphNodeTitle"
-                  class="mt-2 break-words text-sm font-semibold"
-                >
-                  Select a node
-                </h2>
-                <p
-                  id="graphNodePath"
-                  class="mt-1 break-all text-[10px] text-zinc-500"
-                ></p>
-                <p
-                  id="graphNodeSummary"
-                  class="mt-3 text-xs leading-5 text-zinc-400"
-                >
-                  A short document summary will appear here.
-                </p>
-                <div id="graphNodeTags" class="mt-3 flex flex-wrap gap-1"></div>
-                <button
-                  id="graphOpenNote"
-                  class="mt-4 w-full rounded-md bg-indigo-500 px-3 py-2 text-xs font-medium text-white"
-                >
-                  Open document
+                <details open>
+                  <summary>Filters</summary>
+                  <input
+                    id="graphSearch"
+                    type="search"
+                    placeholder="Search notes and tags…"
+                    aria-label="Filter the graph"
+                  />
+                  <label class="graph-row"
+                    ><span>Tags</span><input id="graphShowTags" type="checkbox"
+                  /></label>
+                  <label class="graph-row"
+                    ><span>Orphans</span
+                    ><input id="graphShowOrphans" type="checkbox" checked
+                  /></label>
+                </details>
+                <details open>
+                  <summary>Display</summary>
+                  <label class="graph-row"
+                    ><span>Arrows</span><input id="graphArrows" type="checkbox"
+                  /></label>
+                  <label class="graph-slider"
+                    ><span>Text fade threshold</span
+                    ><input
+                      id="graphTextFade"
+                      type="range"
+                      min="0"
+                      max="2"
+                      step="0.05"
+                  /></label>
+                  <label class="graph-slider"
+                    ><span>Node size</span
+                    ><input
+                      id="graphNodeSize"
+                      type="range"
+                      min="0.4"
+                      max="2.5"
+                      step="0.05"
+                  /></label>
+                  <label class="graph-slider"
+                    ><span>Link thickness</span
+                    ><input
+                      id="graphLinkWidth"
+                      type="range"
+                      min="0.3"
+                      max="3"
+                      step="0.05"
+                  /></label>
+                  <button id="graphAnimate" type="button">Animate</button>
+                </details>
+                <details open>
+                  <summary>Forces</summary>
+                  <label class="graph-slider"
+                    ><span>Center force</span
+                    ><input
+                      id="graphCenter"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.01"
+                  /></label>
+                  <label class="graph-slider"
+                    ><span>Repel force</span
+                    ><input
+                      id="graphRepel"
+                      type="range"
+                      min="0"
+                      max="20"
+                      step="0.1"
+                  /></label>
+                  <label class="graph-slider"
+                    ><span>Link force</span
+                    ><input
+                      id="graphLinkForce"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.01"
+                  /></label>
+                  <label class="graph-slider"
+                    ><span>Link distance</span
+                    ><input
+                      id="graphLinkDistance"
+                      type="range"
+                      min="10"
+                      max="250"
+                      step="1"
+                  /></label>
+                </details>
+                <button id="graphDefaults" type="button" class="graph-defaults">
+                  Restore default settings
                 </button>
-                <div class="mt-6 border-t border-zinc-800 pt-4">
-                  <div class="mb-2 text-[10px] font-semibold text-zinc-500">
-                    Connected documents
-                  </div>
-                  <div
-                    id="graphNeighbors"
-                    class="space-y-1 text-xs text-zinc-400"
-                  >
-                    No node selected.
-                  </div>
-                </div>
               </aside>
+              <div id="graphStatus" class="sr-only" aria-live="polite"></div>
+            </div>
+          </section>
+          <section
+            id="terminalView"
+            class="hidden min-h-0 flex-1 flex-col"
+            aria-label="Terminal"
+          >
+            <div class="view-bar">
+              <div class="view-title">Terminal</div>
+              <div class="view-actions">
+                <select id="terminalProfile" aria-label="Terminal profile">
+                  <option value="shell">Shell</option>
+                  <option value="wsl">WSL</option>
+                  <option value="claude">Claude Code</option>
+                  <option value="codex">Codex CLI</option>
+                  <option value="gemini">Gemini CLI</option>
+                  <option value="aider">Aider</option>
+                  <option value="agy">AGY</option>
+                </select>
+                <button id="terminalStart" type="button">Start session</button>
+                <span id="terminalStatus" class="terminal-status"
+                  >Not connected</span
+                >
+                <button
+                  id="terminalStop"
+                  type="button"
+                  title="End the running session"
+                >
+                  End session
+                </button>
+              </div>
+            </div>
+            <div id="terminalOutput" class="terminal-stage"></div>
+            <div class="terminal-footer">
+              Working directory:
+              <span id="terminalCwdLabel">active vault</span> · Commands run on
+              this machine with your user permissions · Sessions keep running
+              when you leave this view.
             </div>
           </section>
           <section id="workspace" class="hidden min-h-0 flex-1 flex-col">
@@ -1282,60 +1376,6 @@
       </div>
     </div>
     <div
-      id="terminalOverlay"
-      class="modal-backdrop fixed inset-0 z-[60] hidden items-center justify-center p-4"
-    >
-      <section
-        class="flex h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl"
-      >
-        <header
-          class="flex items-center gap-3 border-b border-zinc-800 px-4 py-3"
-        >
-          <strong class="text-sm">Terminal</strong
-          ><select
-            id="terminalProfile"
-            class="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300"
-          >
-            <option value="shell">Shell</option>
-            <option value="wsl">WSL</option>
-            <option value="claude">Claude Code</option>
-            <option value="codex">Codex CLI</option>
-            <option value="gemini">Gemini CLI</option>
-            <option value="aider">Aider</option>
-            <option value="agy">AGY</option></select
-          ><button
-            id="terminalStart"
-            class="rounded-md bg-indigo-500 px-3 py-1.5 text-xs text-white"
-          >
-            Start session</button
-          ><span id="terminalStatus" class="text-xs text-zinc-500"
-            >Not connected</span
-          ><span class="flex-1"></span
-          ><button
-            id="terminalStop"
-            class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-400"
-            title="End the running session"
-          >
-            End session</button
-          ><button
-            id="terminalClose"
-            class="icon-btn"
-            title="Hide terminal (session keeps running)"
-            aria-label="Hide terminal"
-          >
-            ×
-          </button>
-        </header>
-        <div id="terminalOutput" class="min-h-0 flex-1 bg-black p-2"></div>
-        <footer
-          class="border-t border-zinc-800 px-4 py-2 text-[10px] text-zinc-500"
-        >
-          Working directory: <span id="terminalCwdLabel">active vault</span> ·
-          Commands execute on this machine with your user permissions.
-        </footer>
-      </section>
-    </div>
-    <div
       id="promptOverlay"
       class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center px-4"
     >
@@ -1374,13 +1414,19 @@
           Document changed outside SEFIROT
         </h2>
         <p class="mt-2 text-xs leading-5 text-zinc-400">
-          An agent or another editor changed this file after you opened it.
-          Reload to discard your unsaved edits, or explicitly overwrite the
+          An agent or another editor changed this file after you opened it. Keep
+          both saves your edits as a separate note and loads the external
+          version. Reload discards your unsaved edits. Overwrite replaces the
           external version. Overwriting preserves the external version in
           history when it has been indexed.
         </p>
         <div class="mt-5 flex justify-end gap-2">
           <button
+            id="conflictKeepBoth"
+            class="rounded-md border border-zinc-700 px-3 py-2 text-xs text-zinc-300"
+          >
+            Keep both</button
+          ><button
             id="conflictReload"
             class="rounded-md border border-zinc-700 px-3 py-2 text-xs text-zinc-300"
           >
@@ -1437,6 +1483,7 @@
       </section>
     </div>
     <script src="/js/core.js" defer></script>
+    <script src="/js/views.js" defer></script>
     <script src="/js/notes.js" defer></script>
     <script src="/js/research.js" defer></script>
     <script src="/js/references.js" defer></script>

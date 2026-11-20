@@ -22,6 +22,7 @@ type Settings struct {
 	Macros       map[string]any `json:"macros"`
 	DOILookup    bool           `json:"doiLookup"`
 	EditorNoWrap bool           `json:"editorNoWrap"`
+	Graph        map[string]any `json:"graph"`
 }
 
 type settingsStore struct {
@@ -30,7 +31,7 @@ type settingsStore struct {
 }
 
 func defaultSettings() Settings {
-	return Settings{Theme: "dark", Tabs: []string{}, ResearchDocs: []string{}, Macros: map[string]any{}}
+	return Settings{Theme: "dark", Tabs: []string{}, ResearchDocs: []string{}, Macros: map[string]any{}, Graph: map[string]any{}}
 }
 
 func validateSettings(s *Settings) error {
@@ -45,6 +46,12 @@ func validateSettings(s *Settings) error {
 	}
 	if s.Macros == nil {
 		s.Macros = map[string]any{}
+	}
+	if s.Graph == nil {
+		s.Graph = map[string]any{}
+	}
+	if err := validateGraphSettings(s.Graph); err != nil {
+		return err
 	}
 	if len(s.Tabs) > 50 || len(s.ResearchDocs) > 5000 {
 		return errors.New("too many tabs or research documents")
@@ -183,4 +190,37 @@ func (a *App) handleResolve(w http.ResponseWriter, r *http.Request) {
 		candidates = []string{}
 	}
 	writeJSON(w, map[string]any{"path": resolved, "candidates": candidates})
+}
+
+var graphNumberLimits = map[string][2]float64{
+	"depth": {1, 4}, "textFade": {0, 2}, "nodeSize": {0.4, 2.5}, "linkWidth": {0.3, 3},
+	"centerForce": {0, 1}, "repelForce": {0, 20}, "linkForce": {0, 1}, "linkDistance": {10, 250},
+}
+
+var graphBoolKeys = map[string]bool{"showTags": true, "showOrphans": true, "arrows": true}
+
+func validateGraphSettings(values map[string]any) error {
+	for key, value := range values {
+		if limits, ok := graphNumberLimits[key]; ok {
+			n, isNumber := value.(float64)
+			if !isNumber || n != n || n < limits[0] || n > limits[1] {
+				return fmt.Errorf("graph setting %s must be a number between %v and %v", key, limits[0], limits[1])
+			}
+			continue
+		}
+		if graphBoolKeys[key] {
+			if _, isBool := value.(bool); !isBool {
+				return fmt.Errorf("graph setting %s must be true or false", key)
+			}
+			continue
+		}
+		if key == "scope" {
+			if v, _ := value.(string); v != "global" && v != "local" {
+				return errors.New("graph scope must be global or local")
+			}
+			continue
+		}
+		return fmt.Errorf("unknown graph setting %q", key)
+	}
+	return nil
 }

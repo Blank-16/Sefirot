@@ -19,6 +19,8 @@ function collectSettings() {
     doiLookup:
       typeof settingsDoiLookup === "boolean" ? settingsDoiLookup : false,
     editorNoWrap: !editorWrapEnabled(),
+    graph:
+      typeof graphSettingsForSync === "function" ? graphSettingsForSync() : {},
   };
 }
 
@@ -50,11 +52,16 @@ async function pullSettings() {
   try {
     storedWrap = localStorage.getItem(EDITOR_WRAP_KEY);
   } catch {}
+  let storedGraph = null;
+  try {
+    storedGraph = localStorage.getItem(GRAPH_SETTINGS_KEY);
+  } catch {}
   const localHasData =
     local.tabs.length ||
     local.researchDocs.length ||
     Object.keys(local.macros).length ||
-    storedWrap !== null;
+    storedWrap !== null ||
+    storedGraph !== null;
   if (serverEmpty && localHasData) {
     settingsReady = true;
     await pushSettings();
@@ -69,6 +76,12 @@ async function pullSettings() {
     localStorage.setItem(EDITOR_WRAP_KEY, remote.editorNoWrap ? "off" : "on");
   } catch {}
   applyEditorWrap(!remote.editorNoWrap);
+  if (
+    typeof applyRemoteGraphSettings === "function" &&
+    remote.graph &&
+    Object.keys(remote.graph).length
+  )
+    applyRemoteGraphSettings(remote.graph);
   const modes = {};
   remote.researchDocs.forEach((p) => {
     modes[p] = true;
