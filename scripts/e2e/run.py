@@ -4,6 +4,8 @@ BASE=os.environ.get('SEFIROT_URL','http://127.0.0.1:18080')
 SHOTS=os.environ.get('SHOT_DIR','/tmp/sefirot-shots')
 os.makedirs(SHOTS, exist_ok=True)
 results=[]; errors=[]
+def state_ready(page):
+    return page.evaluate('state.previewReady')
 def check(name, cond, detail=''):
     results.append((name, bool(cond), str(detail)[:200]))
 def main():
@@ -12,7 +14,7 @@ def main():
       ctx=b.new_context(viewport={'width':1440,'height':900})
       page=ctx.new_page()
       page.on('pageerror', lambda e: errors.append('pageerror: '+str(e)))
-      page.on('console', lambda m: errors.append('console: '+m.text) if m.type=='error' else None)
+      page.on('console', lambda m: errors.append('console: '+m.text) if m.type=='error' and not any(x in m.text for x in ('simulated panel failure','status of 409','changed outside SEFIROT')) else None)
       page.on('dialog', lambda d: d.accept())
       page.goto(BASE); page.wait_for_selector('#homeView:not(.hidden)', timeout=8000)
       page.wait_for_timeout(800)
@@ -160,8 +162,58 @@ def main():
       page.screenshot(path=SHOTS+'/welcome-light.png')
       page.evaluate("setTheme('dark')")
       page.evaluate("openNote('Casual/Prices.html')"); page.wait_for_timeout(500)
+      # graph view
+      for i in range(30):
+          page.evaluate(f"fetch('/api/notes',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{path:'G/Node{i}.html',content:'# Node{i}\\n\\n[[Node{(i*7+3)%30}]] [[Node{(i+1)%30}]]',isMarkdown:true}})}})")
+      page.wait_for_timeout(800)
+      page.click('#graphOpen'); page.wait_for_selector('#graphCanvas', state='visible'); page.wait_for_timeout(1800)
+      stats=page.evaluate("(()=>{const c=document.querySelector('#graphCanvas');const x=c.getContext('2d');const d=x.getImageData(0,0,c.width,c.height).data;let lit=0;for(let i=0;i<d.length;i+=16){if(d[i]>120)lit++}return {nodes:graph.nodes.length,edges:graph.edges.length,lit,w:c.width}})()")
+      check('graph draws nodes and links on the canvas', stats['nodes']>=30 and stats['edges']>=30 and stats['lit']>200, stats)
+      page.screenshot(path=SHOTS+'/graph-dark.png')
+      page.evaluate("graph.hover=graph.nodes[0].id; requestGraphDraw()"); page.wait_for_timeout(200)
+      page.click('#graphSettingsToggle'); page.wait_for_selector('#graphSettings:not(.hidden)')
+      page.fill('#graphSearch','Node1'); page.wait_for_timeout(500)
+      filtered=page.evaluate("graph.nodes.length")
+      check('graph search filters the nodes', 0<filtered<30, filtered)
+      page.fill('#graphSearch','')
+      page.select_option('#graphScope','local'); page.wait_for_timeout(500)
+      check('local scope narrows the graph', page.evaluate("graph.nodes.length")<30 or page.evaluate("graph.selected")=='', page.evaluate("graph.nodes.length"))
+      page.select_option('#graphScope','global'); page.wait_for_timeout(300)
+      page.evaluate("document.querySelector('#graphRepel').value=14; document.querySelector('#graphRepel').dispatchEvent(new Event('input',{bubbles:true}))"); page.wait_for_timeout(400)
+      check('graph force setting is saved', page.evaluate("JSON.parse(localStorage.getItem('sefirot-graph-settings')).repelForce")==14)
+      page.wait_for_timeout(900)
+      srv=page.evaluate("fetch('/api/settings').then(r=>r.json())")
+      check('graph settings stored on the server', srv['graph'].get('repelForce')==14, srv.get('graph'))
+      page.evaluate("document.querySelector('#graphDefaults').click()")
+      node=page.evaluate("(()=>{const n=graph.nodes[3];const r=document.querySelector('#graphCanvas').getBoundingClientRect();return {x:r.left+n.x*graph.view.k+graph.view.x,y:r.top+n.y*graph.view.k+graph.view.y,t:n.title}})()")
+      page.mouse.click(node['x'],node['y']); page.wait_for_timeout(300)
+      check('clicking a node shows its card', not page.locator('#graphCard').evaluate("e=>e.classList.contains('hidden')") and node['t'] in page.inner_text('#graphNodeTitle'), node)
+      page.mouse.dblclick(node['x'],node['y']); page.wait_for_timeout(1200)
+      check('double click opens the note', page.evaluate("state.page")=='notes' and node['t'].replace(' ','') in page.evaluate("state.currentPath").replace('_','').replace(' ',''), page.evaluate("state.currentPath"))
+      # external change while editing: keep both versions
+      page.evaluate("openNote('Casual/Prices.html')"); page.wait_for_timeout(700)
+      page.evaluate("fetch('/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:'Casual/Prices.html',content:'# Changed on disk\\n\\nexternal text',isMarkdown:true})})"); page.wait_for_timeout(400)
+      page.fill('#editor','# My version\n\nmy unsaved edits')
+      page.wait_for_selector('#conflictOverlay:not(.hidden)', timeout=8000)
+      page.click('#conflictKeepBoth'); page.wait_for_timeout(1500)
+      names=page.evaluate("fetch('/api/search?q=unsaved').then(r=>r.json()).then(r=>r.map(x=>x.path))")
+      check('keep both saves the unsaved edits as a copy', any('my edits' in n for n in names), names)
+      check('keep both loads the version on disk', 'external text' in page.input_value('#editor'), page.input_value('#editor')[:60])
+      check('conflict dialog closes after keep both', page.locator('#conflictOverlay').evaluate("e=>e.classList.contains('hidden')"))
+      # reading view resilience: a failing panel must not block the note or its preview
+      page.evaluate("(()=>{window.__rb=renderBacklinks; renderBacklinks=function(){throw new Error('simulated panel failure')}; return 1})()")
+      page.evaluate("openNote('Casual/Prices.html')"); page.wait_for_timeout(900)
+      fr=[f for f in page.frames if f!=page.main_frame][0]
+      check('a failing side panel does not blank the reading view', page.evaluate("state.currentPath")=='Casual/Prices.html' and len(fr.evaluate('document.body.innerText'))>0)
+      page.evaluate("(()=>{renderBacklinks=window.__rb; return 1})()")
+      # a stalled preview repairs itself
+      page.evaluate("document.querySelector('#preview').srcdoc='<p>stalled</p>'; state.previewReady=false; previewToken++; watchPreview(previewToken,0)")
+      page.wait_for_timeout(3600)
+      fr=[f for f in page.frames if f!=page.main_frame][0]
+      check('a stalled preview frame is replaced and reloaded', 'stalled' not in fr.evaluate('document.body.innerText') and state_ready(page))
       # terminal hide keeps session
-      page.click('.tool-menu summary'); page.click('#terminalOpen'); page.wait_for_timeout(600)
+      check('terminal has its own header button', page.locator('header #terminalOpen, .top-action#terminalOpen').count()==1 and page.locator('.tool-menu-popover #terminalOpen').count()==0)
+      page.click('#terminalOpen'); page.wait_for_selector('#terminalView:not(.hidden)'); page.wait_for_timeout(600)
       check('wsl profile is not offered on Linux', page.locator('#terminalProfile option[value=wsl]').count()==0)
       page.select_option('#terminalProfile','shell'); page.click('#terminalStart')
       try:
@@ -169,14 +221,12 @@ def main():
       except Exception: pass
       check('terminal connects', page.inner_text('#terminalStatus')=='Connected', page.inner_text('#terminalStatus'))
       page.screenshot(path=SHOTS+'/terminal-dark.png')
-      page.mouse.click(5,5); page.wait_for_timeout(500)
-      check('backdrop click hides overlay', not page.locator('#terminalOverlay').is_visible())
-      check('backdrop click keeps session connected', page.inner_text('#terminalStatus')=='Connected', page.inner_text('#terminalStatus'))
-      page.click('.tool-menu summary'); page.click('#terminalOpen'); page.wait_for_timeout(300)
+      page.click('#graphOpen'); page.wait_for_selector('#graphCanvas', state='visible'); page.wait_for_timeout(400)
+      check('leaving the terminal view hides it and keeps the session', not page.locator('#terminalView').is_visible() and page.evaluate("fetch('/api/terminal/sessions',{headers:{'X-Vault-Token':terminal.token}}).then(r=>r.json()).then(d=>d.sessions.length)")==1)
+      page.click('#terminalOpen'); page.wait_for_timeout(300)
       page.click('#terminalOutput'); page.keyboard.type('echo RELOAD$((6*7))'); page.keyboard.press('Enter'); page.wait_for_timeout(700)
-      page.mouse.click(5,5)
       page.reload(); page.wait_for_selector('#homeView:not(.hidden)'); page.wait_for_timeout(800)
-      page.click('.tool-menu summary'); page.click('#terminalOpen')
+      page.click('#terminalOpen')
       try:
           page.wait_for_function("document.querySelector('#terminalStatus').textContent.startsWith('Reconnected')", timeout=8000)
       except Exception: pass

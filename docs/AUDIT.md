@@ -49,12 +49,18 @@ Findings from the engineering review of the uploaded source tree, with status.
 | Terminal | Reload ended the running session | Server-owned sessions with replay buffer, takeover and idle timeout |
 | Editor | No wrap control or formatter | Wrap toggle and Prettier-based Format that cannot alter math |
 
+| Views | Each screen showed and hid its siblings by hand, so a failure could leave a half-shown or stale view | One `showView()` controller; `openNote` runs every panel update independently and always renders the preview and view; the reading frame reports readiness and is replaced and reloaded if it stalls |
+| Conflict | A save failing after an external edit blocked navigation with only Reload or Overwrite | Keep both: your edits are saved as a sibling note and the disk version is loaded |
+| Terminal | A modal that felt bolted on, reached through Tools | Main view with its own header button and a running indicator |
+| Graph | Static ring layout in SVG, full redraw on every pointer move, permanent side column | Canvas, Barnes-Hut force layout, hover isolation, filters and forces panel, local graph, keyboard access |
+| Agents | Master prompt told agents to hand-write HTML files | Rewritten guide, raw-Markdown write endpoint, upgrade of untouched old guides |
+
 ## Open
 
 - Ambiguous wiki-links draw no graph edge until the author disambiguates them.
 - Research workspace: no in-app PDF reader, annotations are manual page and quote records, no claims/evidence ledger, no equation-level provenance.
 - No in-app AI assistant; "summaries" are deterministic word truncations.
-- Graph redraws the full SVG on pointer move and has a static layout.
+- Graph layout runs on the main thread (fine to a few thousand notes; a worker and community colouring are planned).
 - Tailwind zinc utilities are re-themed through `!important` overrides in `visual-system.css`.
 - Polling every 7 seconds walks the vault tree.
 - `go.sum` is not committed (CI warns).

@@ -58,13 +58,9 @@ Design: a separate worker process (`sefirot-runner`, Python) started on demand, 
 Verify: escape tests (network, file reads outside scratch, fork bombs) per platform.
 Depends on: item 1 for process supervision patterns.
 
-## 7. Graph (P2, M)
+## 7. Graph (mostly done)
 
-Problem: the SVG is rebuilt on every pointer move and uses a static ring layout.
-
-Design: move to a canvas renderer, run a force layout in a Web Worker with Barnes-Hut approximation, render only visible nodes, and add filters (folder, tag, type, relation) and community colouring computed server-side from the link graph (Louvain over `links` and `relationships`). Edges for typed relations and, optionally, citation links between papers.
-Files: `web/js/graph.js`, `graph.go`, `internal/database/graph.go`.
-Verify: benchmark with 5 000 generated notes; target 60 fps pan and zoom, first paint under one second.
+Implemented: canvas renderer, Barnes-Hut force layout, filters, forces, local graph, tags as nodes, keyboard access. Remaining: run the layout in a Web Worker for very large vaults, colour groups by folder or tag, community detection (Louvain) computed server-side, and a 5 000-note benchmark (target 60 fps pan and zoom).
 
 ## 8. Replace polling with change events (P2, S)
 

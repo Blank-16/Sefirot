@@ -150,42 +150,44 @@ curl -s http://127.0.0.1:8080/api/semantic/status
 
 ## API additions
 
-| Endpoint                                                     | Purpose                                                                                          |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `GET /api/graph`                                             | Graph nodes and typed edges                                                                      |
-| `GET /api/research`                                          | List research records                                                                            |
-| `POST /api/research`                                         | Create a research record                                                                         |
-| `GET /api/research/{id}`                                     | Read paper metadata, citations and annotations                                                   |
-| `PUT /api/research/{id}`                                     | Update paper metadata                                                                            |
-| `DELETE /api/research/{id}`                                  | Delete a research record and its dependent records                                               |
-| `POST /api/research/{id}/pdf`                                | Attach an original PDF (100 MiB maximum)                                                         |
-| `GET/POST /api/research/{id}/citations`                      | List or add citation records                                                                     |
-| `GET/POST /api/research/{id}/annotations`                    | List or add page annotations                                                                     |
-| `GET /api/ai/context?path=...`                               | Compact Archive Context for a document                                                           |
-| `GET /api/ai/search?q=...`                                   | Search results with agent instructions                                                           |
-| `GET /api/tags`                                              | Tag counts                                                                                       |
-| `GET /api/recent`                                            | Recently updated documents                                                                       |
-| `GET /api/agents/runs?limit=20`                              | Recent local CLI agent sessions and exit status                                                  |
-| `GET /api/notes/revisions?path=...`                          | Revision history                                                                                 |
-| `POST /api/notes/restore`                                    | Restore a revision                                                                               |
-| `GET /api/semantic/status`                                   | Local embedding availability and index progress                                                  |
-| `GET /api/semantic/search?q=...`                             | Local vector search                                                                              |
-| `GET /api/hybrid/search?q=...`                               | Combined lexical and semantic search                                                             |
-| `GET /api/health`                                            | Index/database health summary                                                                    |
-| `GET /api/export`                                            | Download a ZIP backup of the vault                                                               |
-| `POST /api/import`                                           | Import a ZIP; validated up front, never overwrites, rolls back on failure                        |
-| `DELETE /api/research/{id}/citations/{cid}`                  | Remove a citation record                                                                         |
-| `DELETE /api/research/{id}/annotations/{aid}`                | Remove an annotation                                                                             |
-| `GET /api/trash`                                             | List deleted notes and research files (30-day retention)                                         |
-| `POST /api/trash/restore`                                    | Restore a trashed item; refuses to overwrite, accepts an alternative `path`                      |
-| `DELETE /api/trash?id=...`                                   | Permanently delete one trashed item                                                              |
-| `GET/PUT /api/settings`                                      | Interface preferences stored next to the index (theme, tabs, Research Mode documents, macros)    |
-| `GET /api/resolve?target=`                                   | Resolve a wiki-link target by path, file name, title or alias; returns candidates when ambiguous |
-| `POST /api/research/import`                                  | Import BibTeX or RIS (format auto-detected); duplicates are matched by DOI                       |
-| `GET /api/research/export?format=bibtex\|ris&ids=`           | Export references; unedited imports are written back verbatim                                    |
-| `GET /api/research/bibliography?style=apa\|ieee\|plain&ids=` | Formatted reference list                                                                         |
-| `POST /api/research/lookup-doi`                              | Fetch metadata from Crossref; refused until DOI lookup is enabled in the research settings       |
-| `GET /api/integrity`                                         | Broken links, ambiguous links (same note name in several folders) and unlinked notes             |
+| Endpoint                                                     | Purpose                                                                                                     |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GET /api/graph`                                             | Graph nodes and typed edges                                                                                 |
+| `GET /api/research`                                          | List research records                                                                                       |
+| `POST /api/research`                                         | Create a research record                                                                                    |
+| `GET /api/research/{id}`                                     | Read paper metadata, citations and annotations                                                              |
+| `PUT /api/research/{id}`                                     | Update paper metadata                                                                                       |
+| `DELETE /api/research/{id}`                                  | Delete a research record and its dependent records                                                          |
+| `POST /api/research/{id}/pdf`                                | Attach an original PDF (100 MiB maximum)                                                                    |
+| `GET/POST /api/research/{id}/citations`                      | List or add citation records                                                                                |
+| `GET/POST /api/research/{id}/annotations`                    | List or add page annotations                                                                                |
+| `GET /api/ai/context?path=...`                               | Compact Archive Context for a document                                                                      |
+| `GET /api/ai/search?q=...`                                   | Search results with agent instructions                                                                      |
+| `GET /api/tags`                                              | Tag counts                                                                                                  |
+| `GET /api/recent`                                            | Recently updated documents                                                                                  |
+| `GET /api/agents/runs?limit=20`                              | Recent local CLI agent sessions and exit status                                                             |
+| `GET /api/notes/revisions?path=...`                          | Revision history                                                                                            |
+| `POST /api/notes/restore`                                    | Restore a revision                                                                                          |
+| `GET /api/semantic/status`                                   | Local embedding availability and index progress                                                             |
+| `GET /api/semantic/search?q=...`                             | Local vector search                                                                                         |
+| `GET /api/hybrid/search?q=...`                               | Combined lexical and semantic search                                                                        |
+| `GET /api/health`                                            | Index/database health summary                                                                               |
+| `GET /api/export`                                            | Download a ZIP backup of the vault                                                                          |
+| `POST /api/import`                                           | Import a ZIP; validated up front, never overwrites, rolls back on failure                                   |
+| `DELETE /api/research/{id}/citations/{cid}`                  | Remove a citation record                                                                                    |
+| `DELETE /api/research/{id}/annotations/{aid}`                | Remove an annotation                                                                                        |
+| `GET /api/trash`                                             | List deleted notes and research files (30-day retention)                                                    |
+| `POST /api/trash/restore`                                    | Restore a trashed item; refuses to overwrite, accepts an alternative `path`                                 |
+| `DELETE /api/trash?id=...`                                   | Permanently delete one trashed item                                                                         |
+| `GET/PUT /api/settings`                                      | Interface preferences stored next to the index (theme, tabs, Research Mode documents, macros)               |
+| `PUT /api/notes/markdown?path=&createOnly=&expectedHash=`    | Write a Markdown note from the raw request body (for scripts and agents); `.md` paths are stored as `.html` |
+| `GET /api/terminal/sessions`                                 | Live terminal sessions (token required)                                                                     |
+| `GET /api/resolve?target=`                                   | Resolve a wiki-link target by path, file name, title or alias; returns candidates when ambiguous            |
+| `POST /api/research/import`                                  | Import BibTeX or RIS (format auto-detected); duplicates are matched by DOI                                  |
+| `GET /api/research/export?format=bibtex\|ris&ids=`           | Export references; unedited imports are written back verbatim                                               |
+| `GET /api/research/bibliography?style=apa\|ieee\|plain&ids=` | Formatted reference list                                                                                    |
+| `POST /api/research/lookup-doi`                              | Fetch metadata from Crossref; refused until DOI lookup is enabled in the research settings                  |
+| `GET /api/integrity`                                         | Broken links, ambiguous links (same note name in several folders) and unlinked notes                        |
 
 ## Notes, links and search
 
@@ -202,7 +204,15 @@ DOI lookup is off by default. When enabled in the research library it sends only
 
 ## Terminal
 
-Terminal sessions are owned by the server. Hiding the overlay, closing the tab or reloading the page leaves the session running; reopening the terminal reattaches and replays the last 256 KiB of output. A session with no browser attached is ended after 10 minutes, and "End session" ends it immediately. `GET /api/terminal/sessions` lists live sessions (token required). The WSL profile is offered only on Windows; on Linux, including inside WSL, the default is the plain shell (`$SHELL`, else bash). The xterm.js library is bundled under `/vendor`; if that copy is missing the page loads it from `cdn.jsdelivr.net` and says so in the terminal status line. Both `127.0.0.1` and `localhost` are accepted as the host and origin of the WebSocket.
+Terminal is a main view with its own header button, next to Graph. Sessions are owned by the server. Leaving the view, closing the tab or reloading the page leaves the session running (the Terminal button shows a green dot while one is); reopening the terminal reattaches and replays the last 256 KiB of output. A session with no browser attached is ended after 10 minutes, and "End session" ends it immediately. `GET /api/terminal/sessions` lists live sessions (token required). The WSL profile is offered only on Windows; on Linux, including inside WSL, the default is the plain shell (`$SHELL`, else bash). The xterm.js library is bundled under `/vendor`; if that copy is missing the page loads it from `cdn.jsdelivr.net` and says so in the terminal status line. Both `127.0.0.1` and `localhost` are accepted as the host and origin of the WebSocket.
+
+## Graph view
+
+The Graph button opens a full-page, force-directed map of notes and their wiki-links, drawn on a canvas in the style of Obsidian's graph: small round nodes sized by number of links, labels that fade in with zoom, and a hover that dims everything except the node's neighbours. Drag a node to move it, drag the background to pan, scroll to zoom, double-click to open a note, click for a card with its summary, tags and linked notes. The gear opens Filters (search, tags as nodes, orphans), Display (arrows, text fade, node size, link thickness, Animate) and Forces (center, repel, link force, link distance). Local graph shows a note's neighbourhood to a chosen depth. Settings are stored in the browser and in the server settings. Keyboard: focus the canvas, arrow keys move between notes, Enter opens, `+`/`-`/`0` zoom and fit, Escape goes back. With reduced motion enabled the layout is settled without animation.
+
+## Agents and the master prompt
+
+`AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `CONVENTIONS.md` are created in a new vault from `backend/guides/agent-guide.md`. It tells an AI agent how to search before writing, how to structure notes (one idea per note, front matter, wiki-links, index notes, no broken links), how to keep provenance (no invented citations, source versus interpretation, an `ai-generated` tag), and how to verify its work. Agents write Markdown notes with `PUT /api/notes/markdown?path=Folder/Note.html&createOnly=1`, sending the raw Markdown as the body, so no JSON escaping is needed; `expectedHash` makes an update fail with 409 if the user changed the note meanwhile. A guide file that still matches an earlier shipped version byte for byte is replaced on start; an edited one is never touched.
 
 ## Source editor
 
