@@ -61,8 +61,47 @@ $("#editor").addEventListener("keydown", (event) => {
   }
 });
 $("#authorMode").addEventListener("change", async (event) => {
-  if (state.dirty) await saveNote().catch(showError);
-  state.isMarkdown = event.target.value === "markdown";
+  const nextIsMarkdown = event.target.value === "markdown";
+  if (nextIsMarkdown === state.isMarkdown) return;
+  const previousValue = state.isMarkdown ? "markdown" : "html";
+  if (state.dirty) {
+    try {
+      await saveNote();
+    } catch (err) {
+      event.target.value = previousValue;
+      showError(err);
+      return;
+    }
+  }
+
+  const editor = $("#editor");
+  const isFullHtml = /^\s*(<!doctype\s+html|<html\b)/i.test(editor.value);
+
+  if (!nextIsMarkdown && editor.value.trim() && !isFullHtml) {
+    if (
+      !confirm(
+        "Convert this Markdown note to Raw HTML? The compiled HTML will replace the Markdown source in the editor.",
+      )
+    ) {
+      event.target.value = "markdown";
+      return;
+    }
+    if (state.renderedHtml) {
+      editor.value = state.renderedHtml;
+      state.content = state.renderedHtml;
+    }
+  } else if (nextIsMarkdown && isFullHtml) {
+    if (
+      !confirm(
+        "Switch this HTML document to Markdown mode? Existing HTML tags will remain as raw markup in the editor.",
+      )
+    ) {
+      event.target.value = "html";
+      return;
+    }
+  }
+
+  state.isMarkdown = nextIsMarkdown;
   $("#editorModeLabel").textContent = state.isMarkdown
     ? "Markdown source"
     : "HTML source";
