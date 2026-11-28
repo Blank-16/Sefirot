@@ -8,6 +8,9 @@
 /backend/backend
 /html-vault
 /settings.json
+/obsidian-sync.json
+/.sefirot.lock
+/vault/
 
 /dist/
 /desktop/node_modules/
