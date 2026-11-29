@@ -50,6 +50,8 @@ type App struct {
 	shutdown      chan struct{}
 	shutdownOnce  sync.Once
 	settings      *settingsStore
+	syncMu        sync.Mutex
+	gitMu         sync.Mutex
 	crossref      bibliography.Crossref
 }
 
@@ -304,5 +306,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/trash", a.handleTrashList)
 	mux.HandleFunc("POST /api/trash/restore", a.handleTrashRestore)
 	mux.HandleFunc("DELETE /api/trash", a.handleTrashPurge)
+	mux.HandleFunc("GET /api/sync/obsidian/status", a.handleObsidianStatus)
+	mux.HandleFunc("POST /api/sync/obsidian/config", a.handleObsidianConfig)
+	mux.HandleFunc("POST /api/sync/obsidian", a.handleObsidianSync)
+	mux.HandleFunc("POST /api/sync/obsidian/git", a.handleObsidianGit)
 	return securityHeaders(localOnly(mux, a.port))
 }
