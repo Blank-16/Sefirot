@@ -46,7 +46,19 @@ func EnsureRootDirs(root *os.Root, rel string) error {
 // It is never indexed, listed, exported, or served.
 const ReservedDir = ".sefirot"
 
+var reservedDirs = map[string]bool{
+	ReservedDir: true,
+	".git":      true,
+	".obsidian": true,
+	".trash":    true,
+}
+
 func IsReserved(rel string) bool {
-	first, _, _ := strings.Cut(rel, "/")
-	return strings.EqualFold(first, ReservedDir)
+	normalized := strings.ReplaceAll(rel, `\`, "/")
+	for _, part := range strings.Split(normalized, "/") {
+		if reservedDirs[strings.ToLower(part)] {
+			return true
+		}
+	}
+	return false
 }

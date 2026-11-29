@@ -113,12 +113,56 @@ func TestSaveLoadAndConflict(t *testing.T) {
 
 func TestReservedPathsRejected(t *testing.T) {
 	a := newTestApp(t)
-	for _, p := range []string{".sefirot/x.html", ".SEFIROT/x.html", ".sefirot/trash/y/content.html"} {
+	for _, p := range []string{
+		".sefirot/x.html",
+		".SEFIROT/x.html",
+		".sefirot/trash/y/content.html",
+		".git/config",
+		".GIT/HEAD",
+		".obsidian/app.json",
+		".trash/deleted.html",
+		"sub/.git/config",
+		"sub/.obsidian/workspace.json",
+	} {
 		rec, _ := a.save(t, p, "x", nil)
 		expect(t, rec, 400)
 	}
-	rec, _ := a.do(t, "GET", "/vault-assets/.sefirot/trash/x", nil)
-	expect(t, rec, 400)
+	for _, asset := range []string{
+		"/vault-assets/.sefirot/trash/x",
+		"/vault-assets/.git/config",
+		"/vault-assets/.obsidian/app.json",
+		"/vault-assets/.trash/deleted.html",
+	} {
+		rec, _ := a.do(t, "GET", asset, nil)
+		expect(t, rec, 400)
+	}
+	for _, rel := range []string{".git/index.html", ".obsidian/note.html", ".trash/old.html"} {
+		full := filepath.Join(a.vaultDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("<html><body>ignored</body></html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := indexing.RebuildIndex(a.root, a.db); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := a.do(t, "GET", "/api/tree", nil)
+	expect(t, rec, 200)
+	body := rec.Body.String()
+	for _, hidden := range []string{".git", ".obsidian", ".trash"} {
+		if strings.Contains(body, `"`+hidden+`"`) {
+			t.Fatalf("tree leaked reserved directory %s: %s", hidden, body)
+		}
+	}
+	var count int
+	if err := a.db.Reader.QueryRow(`SELECT COUNT(*) FROM notes WHERE path LIKE '.git/%' OR path LIKE '.obsidian/%' OR path LIKE '.trash/%'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("expected 0 indexed notes under reserved dirs, got %d", count)
+	}
 }
 
 func TestSaveLeavesNoStagingFilesAndIsAtomic(t *testing.T) {

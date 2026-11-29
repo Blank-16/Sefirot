@@ -62,6 +62,9 @@ func (a *App) seed() error {
 			if dir != "." {
 				rel = path.Join(dir, entry.Name())
 			}
+			if indexing.IsReserved(rel) {
+				continue
+			}
 			if entry.IsDir() {
 				if err := scan(rel); err != nil {
 					return err

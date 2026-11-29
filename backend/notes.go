@@ -32,12 +32,12 @@ func (a *App) handleTree(w http.ResponseWriter, r *http.Request) {
 			if e.Type()&os.ModeSymlink != 0 {
 				continue
 			}
-			if indexing.IsReserved(e.Name()) && (rel == "." || rel == "") {
-				continue
-			}
 			childRel := e.Name()
 			if rel != "." && rel != "" {
 				childRel = path.Join(rel, e.Name())
+			}
+			if indexing.IsReserved(childRel) {
+				continue
 			}
 			if e.IsDir() {
 				node := TreeNode{Name: e.Name(), Path: childRel, Type: "folder", Children: []TreeNode{}}
