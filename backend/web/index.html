@@ -393,6 +393,7 @@
             <div class="tool-menu-popover">
               <button id="aiContextCopy">Copy archive context</button>
               <button id="trashOpen">Trash</button>
+              <button id="syncOpen">Obsidian sync…</button>
               <div class="tool-menu-rule"></div>
               <button id="backupExport">Export vault…</button>
               <button id="backupImport">Import vault…</button>
@@ -1482,6 +1483,193 @@
         </div>
       </section>
     </div>
+    <div
+      id="syncOverlay"
+      class="modal-backdrop fixed inset-0 z-[70] hidden items-center justify-center p-4"
+    >
+      <section
+        class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
+        aria-labelledby="syncTitle"
+      >
+        <header
+          class="flex items-center justify-between border-b border-zinc-800 px-4 py-3"
+        >
+          <div>
+            <strong id="syncTitle" class="text-sm">Obsidian sync and Git</strong>
+            <p class="mt-1 text-[10px] text-zinc-500">
+              Sync Markdown notes safely with conflict detection and manage separate vault Git repos.
+            </p>
+          </div>
+          <button id="syncClose" class="icon-btn" aria-label="Close sync">
+            ×
+          </button>
+        </header>
+        <div class="min-h-0 space-y-4 overflow-y-auto p-4 text-xs">
+          <section class="space-y-2 rounded-lg border border-zinc-800 p-3">
+            <div class="font-medium text-zinc-200">Obsidian vault path</div>
+            <div class="flex flex-wrap gap-2">
+              <input
+                id="syncObsidianPath"
+                type="text"
+                placeholder="/path/to/ObsidianVault"
+                class="min-w-[220px] flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+              />
+              <button
+                id="syncSaveConfig"
+                type="button"
+                class="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                Save path
+              </button>
+            </div>
+            <label class="flex items-center gap-2 text-[11px] text-zinc-400">
+              <input id="syncAssets" type="checkbox" />
+              <span>Sync images and PDFs (skips internal research/ PDFs)</span>
+            </label>
+            <div id="syncMeta" class="text-[10px] text-zinc-500">
+              Not configured.
+            </div>
+          </section>
+
+          <section class="space-y-2 rounded-lg border border-zinc-800 p-3">
+            <div class="font-medium text-zinc-200">Sync notes</div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                id="syncPreviewBtn"
+                type="button"
+                class="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                Preview
+              </button>
+              <button
+                id="syncTwoWayBtn"
+                type="button"
+                class="primary-action rounded-md px-3 py-1.5 text-xs font-medium"
+              >
+                Two-way sync
+              </button>
+              <button
+                id="syncImportBtn"
+                type="button"
+                class="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                Import (.md to .html)
+              </button>
+              <button
+                id="syncExportBtn"
+                type="button"
+                class="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                Export (.html to .md)
+              </button>
+            </div>
+            <div
+              id="syncOutput"
+              class="max-h-48 overflow-y-auto rounded-md border border-zinc-800 bg-zinc-950 p-2 text-[11px] text-zinc-400"
+            >
+              Run Preview to inspect planned changes without modifying files.
+            </div>
+          </section>
+
+          <div class="grid gap-3 md:grid-cols-2">
+            <section class="space-y-2 rounded-lg border border-zinc-800 p-3">
+              <div class="font-medium text-zinc-200">Obsidian vault Git</div>
+              <div id="syncObsGitStatus" class="text-[10px] text-zinc-500">
+                Not checked.
+              </div>
+              <input
+                id="syncObsGitMsg"
+                type="text"
+                placeholder="Commit message"
+                class="w-full rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-[11px] outline-none focus:border-indigo-500"
+              />
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  data-git-target="obsidian"
+                  data-git-action="init"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Init
+                </button>
+                <button
+                  type="button"
+                  data-git-target="obsidian"
+                  data-git-action="pull"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Pull
+                </button>
+                <button
+                  type="button"
+                  data-git-target="obsidian"
+                  data-git-action="commit"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Commit
+                </button>
+                <button
+                  type="button"
+                  data-git-target="obsidian"
+                  data-git-action="push"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Push
+                </button>
+              </div>
+            </section>
+
+            <section class="space-y-2 rounded-lg border border-zinc-800 p-3">
+              <div class="font-medium text-zinc-200">SEFIROT vault Git</div>
+              <div id="syncVaultGitStatus" class="text-[10px] text-zinc-500">
+                Not checked.
+              </div>
+              <input
+                id="syncVaultGitMsg"
+                type="text"
+                placeholder="Commit message"
+                class="w-full rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-[11px] outline-none focus:border-indigo-500"
+              />
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  data-git-target="vault"
+                  data-git-action="init"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Init
+                </button>
+                <button
+                  type="button"
+                  data-git-target="vault"
+                  data-git-action="pull"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Pull
+                </button>
+                <button
+                  type="button"
+                  data-git-target="vault"
+                  data-git-action="commit"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Commit
+                </button>
+                <button
+                  type="button"
+                  data-git-target="vault"
+                  data-git-action="push"
+                  class="rounded border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Push
+                </button>
+              </div>
+            </section>
+          </div>
+          <div id="syncGitOutput" class="text-[10px] text-zinc-500"></div>
+        </div>
+      </section>
+    </div>
     <script src="/js/core.js" defer></script>
     <script src="/js/views.js" defer></script>
     <script src="/js/notes.js" defer></script>
@@ -1498,5 +1686,6 @@
     <script src="/js/formatter.js" defer></script>
     <script src="/js/settings.js" defer></script>
     <script src="/js/maintenance.js" defer></script>
+    <script src="/js/sync.js" defer></script>
   </body>
 </html>

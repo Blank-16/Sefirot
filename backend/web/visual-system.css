@@ -1114,7 +1114,8 @@ body > .flex.h-screen {
 #commandOverlay > div,
 #searchOverlay > div,
 #promptOverlay > div,
-#conflictOverlay > section {
+#conflictOverlay > section,
+#syncOverlay > section {
   border: 1px solid var(--line-strong) !important;
   border-radius: 4px !important;
   background: var(--paper-raised) !important;
@@ -1122,7 +1123,8 @@ body > .flex.h-screen {
   box-shadow: var(--shadow) !important;
 }
 #researchOverlay header,
-#historyOverlay header {
+#historyOverlay header,
+#syncOverlay header {
   border-color: var(--line) !important;
 }
 #researchOverlay input,
@@ -1131,6 +1133,7 @@ body > .flex.h-screen {
 #searchOverlay input,
 #searchOverlay select,
 #promptOverlay input,
+#syncOverlay input[type="text"],
 #researchCitationText,
 #researchCitationLocator,
 #researchAnnotationPage,
@@ -1146,7 +1149,8 @@ body > .flex.h-screen {
 #researchOverlay .text-zinc-500,
 #searchOverlay .text-zinc-600,
 #terminalOverlay footer,
-#historyOverlay .text-zinc-500 {
+#historyOverlay .text-zinc-500,
+#syncOverlay .text-zinc-500 {
   color: var(--muted) !important;
 }
 #researchList > * {
