@@ -39,7 +39,7 @@ Open the URL printed at startup. SEFIROT binds to loopback only; if port 8080 is
 - `desktop/`: Tauri desktop shell and platform capabilities.
 - `scripts/`: frontend, sidecar, desktop, and runtime-smoke build scripts.
 - `docs/`: architecture, security, roadmap, and verification notes.
-- `vault/`: shipped starter note; user data is stored in the configured application data directory.
+- `vault/`: ignored by Git for local user notes; starter notes and agent guides are seeded automatically at startup into the configured application data directory.
 
 Run Go commands from `backend/` (or use the root `Makefile`). Frontend build commands remain at the repository root.
 
@@ -135,6 +135,8 @@ Only loopback Ollama URLs are accepted. The legacy `HTML_VAULT_OLLAMA_URL` and `
 
 ## CLI agent workflow
 
+For an end-to-end guide on using SEFIROT with an AI agent for studying (including math/SVG authoring and separate private Git vault backups), see [docs/STUDY_WORKFLOW.md](docs/STUDY_WORKFLOW.md).
+
 At startup the app creates `vault/AGENTS.md`, `vault/CLAUDE.md`, `vault/GEMINI.md`, and `vault/CONVENTIONS.md` if they do not already exist. Agents should search before creating notes, retrieve `/api/ai/context` for compact linked context, preserve source documents, use metadata and meaningful typed wiki-links, and verify their work through the API.
 
 Example requests:
@@ -188,6 +190,10 @@ curl -s http://127.0.0.1:8080/api/semantic/status
 | `GET /api/research/bibliography?style=apa\|ieee\|plain&ids=` | Formatted reference list                                                                                    |
 | `POST /api/research/lookup-doi`                              | Fetch metadata from Crossref; refused until DOI lookup is enabled in the research settings                  |
 | `GET /api/integrity`                                         | Broken links, ambiguous links (same note name in several folders) and unlinked notes                        |
+| `GET /api/sync/obsidian/status`                              | Obsidian sync configuration, baseline count, and Git status for both vaults                                 |
+| `POST /api/sync/obsidian/config`                             | Save Obsidian vault path and asset-sync setting (token required)                                            |
+| `POST /api/sync/obsidian`                                    | Preview or run `import`, `export`, or two-way `sync` with conflict detection (token required)               |
+| `POST /api/sync/obsidian/git`                                | Manual `init`, `pull` (`--ff-only`), `commit`, or `push` for a vault's own Git repo (token required)        |
 
 ## Notes, links and search
 
