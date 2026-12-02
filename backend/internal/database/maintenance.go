@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"path"
 	"strings"
 )
@@ -27,10 +28,19 @@ func (d *Database) Details(ctx context.Context, notePath string) (NoteDetails, e
 	if err != nil {
 		return out, err
 	}
-	_ = json.Unmarshal([]byte(tags), &out.Tags)
-	_ = json.Unmarshal([]byte(headings), &out.Headings)
+	if tags != "" {
+		if err := json.Unmarshal([]byte(tags), &out.Tags); err != nil {
+			return out, fmt.Errorf("decode tags for %s: %w", notePath, err)
+		}
+	}
+	if headings != "" {
+		if err := json.Unmarshal([]byte(headings), &out.Headings); err != nil {
+			return out, fmt.Errorf("decode headings for %s: %w", notePath, err)
+		}
+	}
 	return out, nil
 }
+
 func (d *Database) HasHash(ctx context.Context, notePath, hash string) (bool, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -45,6 +55,28 @@ func (d *Database) HasHash(ctx context.Context, notePath, hash string) (bool, er
 	}
 	return existing == hash, nil
 }
+
+func (d *Database) NoteStats(ctx context.Context) (map[string]NoteStat, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rows, err := d.Reader.QueryContext(ctx, `SELECT path, content_hash, file_size, mtime_ns FROM notes`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]NoteStat{}
+	for rows.Next() {
+		var p string
+		var st NoteStat
+		if err := rows.Scan(&p, &st.ContentHash, &st.FileSize, &st.MtimeNs); err != nil {
+			return nil, err
+		}
+		out[p] = st
+	}
+	return out, rows.Err()
+}
+
 func (d *Database) PruneMissing(ctx context.Context, existing map[string]struct{}) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -57,7 +89,7 @@ func (d *Database) PruneMissing(ctx context.Context, existing map[string]struct{
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		if _, ok := existing[p]; !ok {
@@ -65,31 +97,55 @@ func (d *Database) PruneMissing(ctx context.Context, existing map[string]struct{
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return err
 	}
-	rows.Close()
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	tx, err := d.Writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, p := range missing {
-		if err := d.Delete(ctx, p); err != nil {
+		if err := deleteNoteTx(ctx, tx, p); err != nil {
 			return err
 		}
 	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	d.invalidateLinkIndex()
 	return nil
 }
 
 func (d *Database) Close() {
+	if d.Writer != nil {
+		_, _ = d.Writer.Exec(`PRAGMA optimize`)
+	}
 	if d.Reader != nil {
 		_ = d.Reader.Close()
 	}
 	if d.Writer != nil {
+		_, _ = d.Writer.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 		_ = d.Writer.Close()
 	}
 }
 
 func normalizeSlug(s string) string {
 	s = strings.TrimSpace(strings.ReplaceAll(s, `\`, `/`))
+	if s == "" {
+		return ""
+	}
 	if strings.EqualFold(path.Ext(s), ".html") {
 		s = strings.TrimSuffix(s, path.Ext(s))
+	}
+	if s == "" {
+		return ""
 	}
 	return strings.ToLower(path.Clean(s))
 }

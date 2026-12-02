@@ -36,14 +36,20 @@ func (d *Database) Integrity(ctx context.Context) (IntegrityReport, error) {
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return rep, err
 		}
 		notes = append(notes, p)
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return rep, err
+	}
+	if err := rows.Close(); err != nil {
+		return rep, err
+	}
 	rep.Notes = len(notes)
-	lrows, err := d.Reader.QueryContext(ctx, `SELECT source_path,target_slug FROM links ORDER BY source_path,target_slug`)
+	lrows, err := d.Reader.QueryContext(ctx, `SELECT source_path, target_slug FROM links ORDER BY source_path, target_slug`)
 	if err != nil {
 		return rep, err
 	}
