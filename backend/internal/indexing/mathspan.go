@@ -40,12 +40,7 @@ func (mathParser) Parse(parent ast.Node, block text.Reader, pc parser.Context) a
 		block.Advance(2)
 		return &mathNode{raw: []byte(`\$`)}
 	case line[0] == '\\' && line[1] == '(':
-		if end := bytes.Index(line[2:], []byte(`\)`)); end > 0 {
-			n := end + 4
-			block.Advance(n)
-			return &mathNode{raw: append([]byte(nil), line[:n]...)}
-		}
-		return nil
+		return parseDisplay(block, `\(`, `\)`)
 	case line[0] == '\\' && line[1] == '[':
 		return parseDisplay(block, `\[`, `\]`)
 	case line[0] == '$' && line[1] == '$':
@@ -54,6 +49,14 @@ func (mathParser) Parse(parent ast.Node, block text.Reader, pc parser.Context) a
 		return parseDollarInline(block, line, seg)
 	}
 	return nil
+}
+
+func isEscaped(line []byte, pos int) bool {
+	bs := 0
+	for i := pos - 1; i >= 0 && line[i] == '\\'; i-- {
+		bs++
+	}
+	return bs%2 == 1
 }
 
 func parseDollarInline(block text.Reader, line []byte, seg text.Segment) ast.Node {
@@ -81,6 +84,7 @@ func parseDollarInline(block text.Reader, line []byte, seg text.Segment) ast.Nod
 
 func parseDisplay(block text.Reader, open, closeDelim string) ast.Node {
 	startLine, startPos := block.Position()
+	closeBytes := []byte(closeDelim)
 	var raw []byte
 	first := true
 	for n := 0; n < maxMathLines; n++ {
@@ -88,12 +92,25 @@ func parseDisplay(block text.Reader, open, closeDelim string) ast.Node {
 		if line == nil {
 			break
 		}
-		from := 0
+		idx := 0
 		if first {
-			from = len(open)
+			idx = len(open)
 		}
-		if end := bytes.Index(line[from:], []byte(closeDelim)); end >= 0 {
-			total := from + end + len(closeDelim)
+		for {
+			end := bytes.Index(line[idx:], closeBytes)
+			if end < 0 {
+				break
+			}
+			pos := idx + end
+			if isEscaped(line, pos) {
+				idx = pos + 1
+				continue
+			}
+			if first && open == `\(` && pos == len(open) {
+				block.SetPosition(startLine, startPos)
+				return nil
+			}
+			total := pos + len(closeBytes)
 			raw = append(raw, line[:total]...)
 			block.Advance(total)
 			return &mathNode{raw: raw}

@@ -2,10 +2,12 @@ package indexing
 
 import (
 	"bytes"
-	nethtml "golang.org/x/net/html"
-	"sefirot/internal/database"
 	"sort"
 	"strings"
+	"unicode"
+
+	nethtml "golang.org/x/net/html"
+	"sefirot/internal/database"
 )
 
 type DocumentMetadata struct {
@@ -17,6 +19,38 @@ type DocumentMetadata struct {
 	Headings    []database.DocumentHeading
 }
 
+func isBlockTag(tag string) bool {
+	switch tag {
+	case "address", "article", "aside", "blockquote", "br", "dd", "details", "div",
+		"dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+		"h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main",
+		"nav", "ol", "p", "pre", "section", "summary", "table", "tbody", "td",
+		"tfoot", "th", "thead", "title", "tr", "ul":
+		return true
+	}
+	return false
+}
+
+func appendPlainSpace(b *strings.Builder) {
+	if b.Len() == 0 {
+		return
+	}
+	s := b.String()
+	if s[len(s)-1] != ' ' {
+		b.WriteByte(' ')
+	}
+}
+
+func appendNormalizedText(b *strings.Builder, s string) {
+	for _, r := range s {
+		if unicode.IsSpace(r) {
+			appendPlainSpace(b)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+}
+
 func visibleNodeText(n *nethtml.Node) string {
 	var b strings.Builder
 	var walk func(*nethtml.Node)
@@ -26,16 +60,22 @@ func visibleNodeText(n *nethtml.Node) string {
 			if tag == "script" || tag == "style" || tag == "noscript" || tag == "template" {
 				return
 			}
+			if isBlockTag(tag) {
+				appendPlainSpace(&b)
+			}
 		}
 		if node.Type == nethtml.TextNode {
-			b.WriteString(node.Data)
+			appendNormalizedText(&b, node.Data)
 		}
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
 			walk(child)
 		}
+		if node.Type == nethtml.ElementNode && isBlockTag(strings.ToLower(node.Data)) {
+			appendPlainSpace(&b)
+		}
 	}
 	walk(n)
-	return b.String()
+	return strings.TrimSpace(b.String())
 }
 
 func ExtractHTML(raw []byte) (title, plain string, links []string, err error) {
@@ -48,69 +88,83 @@ func ExtractHTMLDetails(raw []byte) (title, plain string, links []string, relati
 	if err != nil {
 		return "", "", nil, nil, metadata, err
 	}
-	var textParts []string
+	var plainBuf strings.Builder
 	linkSet := map[string]struct{}{}
 	relSet := map[string]database.DocumentRelationship{}
 	tagSet := map[string]struct{}{}
 	var titleText, h1Text strings.Builder
-	var inTitle, inH1 bool
-	walk := func(n *nethtml.Node) {}
+	var inTitle, inH1, h1Done bool
+	var walk func(*nethtml.Node)
 	walk = func(n *nethtml.Node) {
+		var tag string
 		if n.Type == nethtml.ElementNode {
-			tag := strings.ToLower(n.Data)
+			tag = strings.ToLower(n.Data)
 			if tag == "script" || tag == "style" || tag == "noscript" || tag == "template" {
 				return
+			}
+			if isBlockTag(tag) {
+				appendPlainSpace(&plainBuf)
+			}
+			if tag == "br" && inH1 {
+				h1Text.WriteByte(' ')
 			}
 			if tag == "title" {
 				inTitle = true
 			}
-			if tag == "h1" && h1Text.Len() == 0 {
+			if tag == "h1" && !h1Done {
 				inH1 = true
 			}
 			if len(tag) == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' {
-				if heading := strings.TrimSpace(visibleNodeText(n)); heading != "" && len(metadata.Headings) < 200 {
+				if heading := visibleNodeText(n); heading != "" && len(metadata.Headings) < 200 {
 					metadata.Headings = append(metadata.Headings, database.DocumentHeading{Level: int(tag[1] - '0'), Text: heading})
 				}
 			}
 			if tag == "meta" {
-				attrs := map[string]string{}
+				var name, content, property string
 				for _, a := range n.Attr {
-					attrs[strings.ToLower(a.Key)] = strings.TrimSpace(a.Val)
+					switch strings.ToLower(a.Key) {
+					case "name":
+						name = strings.ToLower(strings.TrimSpace(a.Val))
+					case "content":
+						content = strings.TrimSpace(a.Val)
+					case "property":
+						property = strings.TrimSpace(a.Val)
+					}
 				}
-				name := strings.ToLower(attrs["name"])
-				if name == "description" || name == "vault:summary" {
-					metadata.Description = attrs["content"]
-				}
-				if name == "vault:aliases" {
-					for _, v := range strings.FieldsFunc(attrs["content"], func(r rune) bool { return r == ',' || r == ';' }) {
+				switch name {
+				case "description", "vault:summary":
+					metadata.Description = content
+				case "vault:aliases":
+					for _, v := range strings.FieldsFunc(content, func(r rune) bool { return r == ',' || r == ';' }) {
 						if v = strings.TrimSpace(v); v != "" {
 							metadata.Aliases = append(metadata.Aliases, v)
 						}
 					}
-				}
-				if name == "vault:type" {
-					metadata.DocType = attrs["content"]
-				}
-				if name == "keywords" || name == "vault:tags" {
-					for _, v := range strings.FieldsFunc(attrs["content"], func(r rune) bool { return r == ',' || r == ';' }) {
-						v = strings.TrimSpace(v)
-						if v != "" {
+				case "vault:type":
+					metadata.DocType = content
+				case "keywords", "vault:tags":
+					for _, v := range strings.FieldsFunc(content, func(r rune) bool { return r == ',' || r == ';' }) {
+						if v = strings.TrimSpace(v); v != "" {
 							tagSet[strings.ToLower(v)] = struct{}{}
 						}
 					}
 				}
-				if strings.EqualFold(attrs["property"], "og:description") && metadata.Description == "" {
-					metadata.Description = attrs["content"]
+				if strings.EqualFold(property, "og:description") && metadata.Description == "" {
+					metadata.Description = content
 				}
 			}
 			if tag == "a" {
-				attrs := map[string]string{}
+				var target, relType string
 				for _, a := range n.Attr {
-					attrs[strings.ToLower(a.Key)] = strings.TrimSpace(a.Val)
+					switch strings.ToLower(a.Key) {
+					case "data-wikilink":
+						target = strings.TrimSpace(a.Val)
+					case "data-relation":
+						relType = strings.ToLower(strings.TrimSpace(a.Val))
+					}
 				}
-				if target := attrs["data-wikilink"]; target != "" {
+				if target != "" {
 					linkSet[target] = struct{}{}
-					relType := strings.ToLower(strings.TrimSpace(attrs["data-relation"]))
 					switch relType {
 					case "related-to", "depends-on", "implements", "extends", "contradicts", "references", "parent-of":
 					default:
@@ -121,33 +175,36 @@ func ExtractHTMLDetails(raw []byte) (title, plain string, links []string, relati
 			}
 		}
 		if n.Type == nethtml.TextNode {
-			t := strings.TrimSpace(n.Data)
-			if t != "" {
-				textParts = append(textParts, t)
-				if inTitle {
-					titleText.WriteString(t)
-				}
-				if inH1 {
-					h1Text.WriteString(t)
-				}
+			appendNormalizedText(&plainBuf, n.Data)
+			if inTitle {
+				titleText.WriteString(n.Data)
+			}
+			if inH1 {
+				h1Text.WriteString(n.Data)
 			}
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walk(c)
 		}
 		if n.Type == nethtml.ElementNode {
-			if strings.EqualFold(n.Data, "title") {
+			if isBlockTag(tag) {
+				appendPlainSpace(&plainBuf)
+			}
+			if tag == "title" {
 				inTitle = false
 			}
-			if strings.EqualFold(n.Data, "h1") {
+			if tag == "h1" && inH1 {
 				inH1 = false
+				if strings.TrimSpace(h1Text.String()) != "" {
+					h1Done = true
+				}
 			}
 		}
 	}
 	walk(root)
-	title = strings.TrimSpace(titleText.String())
+	title = strings.Join(strings.Fields(titleText.String()), " ")
 	if title == "" {
-		title = strings.TrimSpace(h1Text.String())
+		title = strings.Join(strings.Fields(h1Text.String()), " ")
 	}
 	if title == "" {
 		title = "Untitled"
@@ -172,10 +229,7 @@ func ExtractHTMLDetails(raw []byte) (title, plain string, links []string, relati
 		metadata.Tags = append(metadata.Tags, tag)
 	}
 	sort.Strings(metadata.Tags)
-	if metadata.DocType == "" {
-		metadata.DocType = "note"
-	}
-	plain = strings.Join(textParts, " ")
+	plain = strings.TrimSpace(plainBuf.String())
 	if metadata.Summary == "" {
 		metadata.Summary = metadata.Description
 	}

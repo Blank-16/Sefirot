@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -75,5 +76,60 @@ func TestTrashRestorePurgeAndExpiry(t *testing.T) {
 	}
 	if items, _ := ListTrash(root); len(items) != 0 {
 		t.Fatalf("trash not empty: %v", items)
+	}
+}
+
+func TestPermanentRenameErrorsAreFiltered(t *testing.T) {
+	for _, err := range []error{os.ErrNotExist, os.ErrInvalid} {
+		if !isPermanentRenameError(err) {
+			t.Errorf("expected %v to be permanent", err)
+		}
+	}
+	for _, err := range []error{os.ErrPermission, errors.New("sharing violation")} {
+		if isPermanentRenameError(err) {
+			t.Errorf("transient error %v must not be marked permanent", err)
+		}
+	}
+	root, _ := newRoot(t)
+	if err := renameWithRetry(root, "missing.html", "dest.html"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected ErrNotExist, got %v", err)
+	}
+}
+
+func TestMoveCrossDirAndConcurrentNoOverwrite(t *testing.T) {
+	root, dir := newRoot(t)
+	if err := WriteAtomic(root, "src1.html", []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteAtomic(root, "src2.html", []byte("two")); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, src := range []string{"src1.html", "src2.html"} {
+		wg.Add(1)
+		go func(idx int, from string) {
+			defer wg.Done()
+			errs[idx] = Move(root, from, "sub/target.html")
+		}(i, src)
+	}
+	wg.Wait()
+	succeeded := 0
+	existsErrs := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, ErrExists):
+			existsErrs++
+		default:
+			t.Fatalf("unexpected Move error: %v", err)
+		}
+	}
+	if succeeded != 1 || existsErrs != 1 {
+		t.Fatalf("expected 1 success and 1 ErrExists, got errs=%v", errs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sub", "target.html")); err != nil {
+		t.Fatalf("target missing: %v", err)
 	}
 }

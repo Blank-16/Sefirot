@@ -82,3 +82,78 @@ func TestPathWarningOnlyForRiskyLocations(t *testing.T) {
 		t.Fatalf("ordinary directory flagged: %q", w)
 	}
 }
+
+func TestIsWSLMountPath(t *testing.T) {
+	items := []struct {
+		slash string
+		want  bool
+	}{
+		{"/mnt/c", true},
+		{"/mnt/c/", true},
+		{"/mnt/c/Users/test", true},
+		{"/mnt/C/data", true},
+		{"/mnt/cache", false},
+		{"/mnt/1", false},
+		{"/mnt/", false},
+	}
+	for _, tc := range items {
+		if got := isWSLMountPath(tc.slash); got != tc.want {
+			t.Errorf("isWSLMountPath(%q) = %v, want %v", tc.slash, got, tc.want)
+		}
+	}
+}
+
+func TestRiskyMountFSType(t *testing.T) {
+	mounts := `/dev/sda1 / ext4 rw,relatime 0 0
+C:\134 /mnt/c 9p rw,dirsync 0 0
+server:/share /mnt/nfs nfs4 rw 0 0
+server:/other /mnt/my\040share cifs rw 0 0
+/dev/sdb1 /mnt/nfs/local ext4 rw 0 0
+`
+	cases := []struct {
+		dir  string
+		want string
+	}{
+		{"/home/user/data", ""},
+		{"/mnt/c", "9p"},
+		{"/mnt/c/vault", "9p"},
+		{"/mnt/nfs/data", "nfs4"},
+		{"/mnt/nfs2/data", ""},
+		{"/mnt/nfs/local/data", ""},
+		{"/mnt/my share/vault", "cifs"},
+	}
+	for _, tc := range cases {
+		if got := riskyMountFSType(tc.dir, mounts); got != tc.want {
+			t.Errorf("riskyMountFSType(%q) = %q, want %q", tc.dir, got, tc.want)
+		}
+	}
+}
+
+func TestHeartbeatFailureClosesLost(t *testing.T) {
+	dir := t.TempDir()
+	l, err := acquire(dir, time.Now, 15*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	if err := os.Remove(l.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(l.path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-l.Lost():
+	case <-time.After(2 * time.Second):
+		t.Fatal("persistent heartbeat write failure must close Lost()")
+	}
+}
+
+func TestIsPermanentRenameErrorExcludesPermission(t *testing.T) {
+	if isPermanentRenameError(os.ErrPermission) {
+		t.Fatal("os.ErrPermission must remain retryable on Windows")
+	}
+	if !isPermanentRenameError(os.ErrNotExist) || !isPermanentRenameError(os.ErrInvalid) {
+		t.Fatal("os.ErrNotExist and os.ErrInvalid must be permanent")
+	}
+}

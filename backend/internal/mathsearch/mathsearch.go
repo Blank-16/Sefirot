@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var symbolNames = map[rune][]string{
@@ -25,18 +27,51 @@ var symbolNames = map[rune][]string{
 	'¬': {"neg", "lnot"}, '⊥': {"perp"}, '∥': {"parallel"}, '†': {"dagger"}, '°': {"degree"},
 }
 
-// byCommand maps a LaTeX command name (the first name of a symbol) to all of that symbol's names.
+// byCommand maps every command or synonym name to all shared names for that concept.
 var byCommand = func() map[string][]string {
 	m := map[string][]string{}
-	for _, names := range symbolNames {
-		if _, taken := m[names[0]]; !taken {
-			m[names[0]] = names
+	seen := map[string]map[string]struct{}{}
+	add := func(k, v string) {
+		if seen[k] == nil {
+			seen[k] = map[string]struct{}{}
 		}
+		if _, ok := seen[k][v]; !ok {
+			seen[k][v] = struct{}{}
+			m[k] = append(m[k], v)
+		}
+	}
+	for _, names := range symbolNames {
+		for _, key := range names {
+			if key == "mathbb" {
+				continue
+			}
+			for _, n := range names {
+				add(key, n)
+			}
+		}
+	}
+	add("mathbb", "mathbb")
+	for k := range m {
+		sort.Strings(m[k])
 	}
 	return m
 }()
 
 var commandRE = regexp.MustCompile(`\\([A-Za-z]{2,24})`)
+
+func truncateWordsUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	if sp := strings.LastIndexByte(s[:cut], ' '); sp > 0 {
+		cut = sp
+	}
+	return s[:cut]
+}
 
 // Tokens returns plain-word names for every mathematical symbol and LaTeX command in text.
 func Tokens(text string) string {
@@ -58,29 +93,94 @@ func Tokens(text string) string {
 		out = append(out, t)
 	}
 	sort.Strings(out)
-	joined := strings.Join(out, " ")
-	if len(joined) > 4000 {
-		joined = joined[:4000]
+	return truncateWordsUTF8(strings.Join(out, " "), 4000)
+}
+
+func isMathSeparator(r rune) bool {
+	if unicode.IsSpace(r) {
+		return true
 	}
-	return joined
+	switch r {
+	case '\\', '+', '=', '/', '*', '^', '(', ')', '[', ']', '{', '}', ',', ';':
+		return true
+	}
+	return false
+}
+
+func isASCIIWordRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
 }
 
 // ExpandTerm turns a query term containing symbols or LaTeX commands into the
 // plain words used by the index. Terms without notation are returned unchanged.
 func ExpandTerm(term string) string {
-	term = strings.TrimLeft(term, `\`)
+	terms := ExpandTerms(term)
+	if len(terms) == 0 {
+		return ""
+	}
+	if !strings.ContainsRune(term, '\\') && !hasSymbolOrSeparator(term) {
+		return term
+	}
+	return strings.Join(terms, " ")
+}
+
+func hasSymbolOrSeparator(term string) bool {
+	runes := []rune(term)
+	for i, r := range runes {
+		if _, ok := symbolNames[r]; ok {
+			return true
+		}
+		if isMathSeparator(r) {
+			return true
+		}
+		if r == '-' && !(i > 0 && i+1 < len(runes) && isASCIIWordRune(runes[i-1]) && isASCIIWordRune(runes[i+1])) {
+			return true
+		}
+	}
+	return false
+}
+
+// ExpandTerms splits a query term into individual normalized tokens, expanding
+// math symbols and stripping backslashes everywhere in the term. Hyphenated words
+// like non-linear stay intact. Bare backslashes yield no tokens.
+func ExpandTerms(term string) []string {
+	runes := []rune(term)
 	var b strings.Builder
-	changed := false
-	for _, r := range term {
+	for i, r := range runes {
 		if names, ok := symbolNames[r]; ok {
-			b.WriteString(" " + names[0] + " ")
-			changed = true
+			b.WriteByte(' ')
+			b.WriteString(names[0])
+			b.WriteByte(' ')
+			continue
+		}
+		if isMathSeparator(r) {
+			b.WriteByte(' ')
+			continue
+		}
+		if r == '-' && !(i > 0 && i+1 < len(runes) && isASCIIWordRune(runes[i-1]) && isASCIIWordRune(runes[i+1])) {
+			b.WriteByte(' ')
 			continue
 		}
 		b.WriteRune(r)
 	}
-	if !changed {
-		return term
+	fields := strings.Fields(b.String())
+	if len(fields) == 0 {
+		return nil
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return fields
+}
+
+// Synonyms returns the known plain-word synonyms for a math token, including itself.
+func Synonyms(token string) []string {
+	key := strings.ToLower(strings.TrimSpace(token))
+	if key == "" {
+		return nil
+	}
+	syns := byCommand[key]
+	if len(syns) == 0 {
+		return []string{key}
+	}
+	out := make([]string, len(syns))
+	copy(out, syns)
+	return out
 }

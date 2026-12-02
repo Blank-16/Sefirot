@@ -4,6 +4,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"html"
+	"io"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -13,27 +21,28 @@ import (
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 	"go.abhg.dev/goldmark/wikilink"
-	"html"
-	"io"
-	"path"
-	"regexp"
-	"strings"
 )
 
 const sourceCommentPrefix = "<!-- vault-source-md:"
 
 var sourceCommentRE = regexp.MustCompile(`(?s)<!--\s*vault-source-md:([A-Za-z0-9+/=]*)\s*-->`)
 
-type wikiResolver struct{}
+var (
+	markdownOnce      sync.Once
+	markdownSingleton goldmark.Markdown
+)
 
-type wikiNodeRenderer struct{ resolver wikilink.Resolver }
+type wikiNodeRenderer struct{}
 
 func markdownEngine() goldmark.Markdown {
-	return goldmark.New(
-		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithInlineParsers(util.Prioritized(&wikilink.Parser{}, 199), util.Prioritized(mathParser{}, 150))),
-		goldmark.WithRendererOptions(gmhtml.WithUnsafe(), renderer.WithNodeRenderers(util.Prioritized(&wikiNodeRenderer{resolver: wikiResolver{}}, 199), util.Prioritized(mathRenderer{}, 200))),
-	)
+	markdownOnce.Do(func() {
+		markdownSingleton = goldmark.New(
+			goldmark.WithExtensions(extension.GFM),
+			goldmark.WithParserOptions(parser.WithInlineParsers(util.Prioritized(&wikilink.Parser{}, 199), util.Prioritized(mathParser{}, 150))),
+			goldmark.WithRendererOptions(gmhtml.WithUnsafe(), renderer.WithNodeRenderers(util.Prioritized(&wikiNodeRenderer{}, 199), util.Prioritized(mathRenderer{}, 200))),
+		)
+	})
+	return markdownSingleton
 }
 
 func metaTag(name, content string) string {
@@ -43,13 +52,18 @@ func metaTag(name, content string) string {
 func RenderMarkdown(source string) (string, []string, error) {
 	md := markdownEngine()
 	front, content := ParseFrontMatter(source)
+	contentBytes := []byte(content)
+	parsed := md.Parser().Parse(text.NewReader(contentBytes))
+	links, headingTitle := extractASTDetails(parsed, contentBytes)
 	var body bytes.Buffer
-	if err := md.Convert([]byte(content), &body); err != nil {
+	if err := md.Renderer().Render(&body, contentBytes, parsed); err != nil {
 		return "", nil, err
 	}
-	links := extractMarkdownLinks([]byte(content))
 	bodyHTML := body.String()
-	title, _, _, _, _, _ := ExtractHTMLDetails([]byte(bodyHTML))
+	title := headingTitle
+	if title == "" {
+		title = "Untitled"
+	}
 	if t := front.first("title"); t != "" {
 		title = t
 	}
@@ -72,17 +86,23 @@ func RenderMarkdown(source string) (string, []string, error) {
 	return doc, links, nil
 }
 
-func extractMarkdownLinks(source []byte) []string {
-	md := markdownEngine()
-	doc := md.Parser().Parse(text.NewReader(source))
+func extractASTDetails(doc ast.Node, source []byte) ([]string, string) {
 	set := map[string]struct{}{}
+	var headingTitle string
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if entering {
-			if w, ok := n.(*wikilink.Node); ok && !w.Embed {
-				target := strings.TrimSpace(string(w.Target))
-				if target != "" {
-					set[target] = struct{}{}
-				}
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		if w, ok := n.(*wikilink.Node); ok && !w.Embed {
+			target := strings.TrimSpace(string(w.Target))
+			if target != "" {
+				set[target] = struct{}{}
+			}
+			return ast.WalkContinue, nil
+		}
+		if headingTitle == "" {
+			if h, ok := n.(*ast.Heading); ok && h.Level == 1 {
+				headingTitle = astNodeText(h, source)
 			}
 		}
 		return ast.WalkContinue, nil
@@ -91,7 +111,30 @@ func extractMarkdownLinks(source []byte) []string {
 	for s := range set {
 		out = append(out, s)
 	}
-	return out
+	sort.Strings(out)
+	return out, headingTitle
+}
+
+func astNodeText(root ast.Node, source []byte) string {
+	var b strings.Builder
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch node := n.(type) {
+		case *ast.Text:
+			b.Write(node.Segment.Value(source))
+			if node.SoftLineBreak() || node.HardLineBreak() {
+				b.WriteByte(' ')
+			}
+		case *ast.String:
+			b.Write(node.Value)
+		case *mathNode:
+			b.Write(node.raw)
+		}
+		return ast.WalkContinue, nil
+	})
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func ExtractMarkdownSource(raw []byte) (string, bool) {
@@ -108,18 +151,13 @@ func ExtractMarkdownSource(raw []byte) (string, bool) {
 
 func StripSourceComment(raw []byte) []byte { return sourceCommentRE.ReplaceAll(raw, nil) }
 
-func (wikiResolver) ResolveWikilink(n *wikilink.Node) ([]byte, error) {
-	target := strings.TrimSpace(string(n.Target))
-	if target == "" {
-		return []byte("#"), nil
+func escapeAssetPath(target string) string {
+	normalized := strings.ReplaceAll(target, `\`, "/")
+	parts := strings.Split(normalized, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
 	}
-	if strings.HasPrefix(target, "#") {
-		return []byte(target), nil
-	}
-	if path.Ext(target) == "" {
-		target += ".html"
-	}
-	return []byte("#"), nil
+	return strings.Join(parts, "/")
 }
 
 func (r *wikiNodeRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
@@ -137,11 +175,9 @@ func (r *wikiNodeRenderer) render(w util.BufWriter, source []byte, node ast.Node
 	}
 	target := strings.TrimSpace(string(n.Target))
 	if n.Embed {
-		_, _ = r.resolver.ResolveWikilink(n)
-		_, err := fmt.Fprintf(w, `<img src="/vault-assets/%s" alt="%s" loading="lazy">`, html.EscapeString(target), html.EscapeString(target))
+		_, err := fmt.Fprintf(w, `<img src="/vault-assets/%s" alt="%s" loading="lazy">`, html.EscapeString(escapeAssetPath(target)), html.EscapeString(target))
 		return ast.WalkSkipChildren, err
 	}
-	_, _ = r.resolver.ResolveWikilink(n)
 	_, err := fmt.Fprintf(w, `<a href="#" data-wikilink="%s" class="wiki-link">`, html.EscapeString(target))
 	return ast.WalkContinue, err
 }

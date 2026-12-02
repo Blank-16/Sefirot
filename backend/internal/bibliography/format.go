@@ -228,6 +228,8 @@ func FormatBibTeX(refs []Reference) string {
 	return b.String()
 }
 
+var risLineReplacer = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+
 // FormatRIS writes references as RIS, verbatim for unedited RIS imports.
 func FormatRIS(refs []Reference) string {
 	var b strings.Builder
@@ -238,8 +240,9 @@ func FormatRIS(refs []Reference) string {
 		}
 		b.WriteString("TY  - JOUR\n")
 		line := func(tag, v string) {
-			if strings.TrimSpace(v) != "" {
-				fmt.Fprintf(&b, "%s  - %s\n", tag, v)
+			clean := strings.TrimSpace(risLineReplacer.Replace(v))
+			if clean != "" {
+				fmt.Fprintf(&b, "%s  - %s\n", tag, clean)
 			}
 		}
 		line("TI", r.Title)

@@ -44,6 +44,10 @@ func syncParent(root *os.Root, rel string) {
 	_ = f.Close()
 }
 
+func isPermanentRenameError(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrInvalid)
+}
+
 func renameWithRetry(root *os.Root, from, to string) error {
 	attempts := 1
 	if runtime.GOOS == "windows" {
@@ -53,6 +57,9 @@ func renameWithRetry(root *os.Root, from, to string) error {
 	for i := 0; i < attempts; i++ {
 		if err = root.Rename(from, to); err == nil {
 			return nil
+		}
+		if isPermanentRenameError(err) || i == attempts-1 {
+			return err
 		}
 		time.Sleep(time.Duration(i+1) * 15 * time.Millisecond)
 	}
@@ -150,10 +157,49 @@ func Move(root *os.Root, from, to string) error {
 	if err := indexing.EnsureRootDirs(root, to); err != nil {
 		return err
 	}
+	srcInfo, err := root.Lstat(from)
+	if err != nil {
+		return err
+	}
+	var linkErr error
+	if srcInfo.Mode().IsRegular() {
+		err = root.Link(from, to)
+		if err == nil {
+			if rmErr := root.Remove(from); rmErr != nil {
+				if rbErr := root.Remove(to); rbErr != nil {
+					return fmt.Errorf("move %s to %s: remove source failed (%w) and destination rollback failed (%v)", from, to, rmErr, rbErr)
+				}
+				return rmErr
+			}
+			syncParent(root, to)
+			if path.Dir(from) != path.Dir(to) {
+				syncParent(root, from)
+			}
+			return nil
+		}
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%w: %s", ErrExists, to)
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		linkErr = err
+	}
+	if _, statErr := root.Lstat(to); statErr == nil {
+		return fmt.Errorf("%w: %s", ErrExists, to)
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return statErr
+	}
 	if err := renameWithRetry(root, from, to); err != nil {
+		if linkErr != nil {
+			return fmt.Errorf("move %s to %s: rename fallback failed (%w) after link error (%v)", from, to, err, linkErr)
+		}
 		return err
 	}
 	syncParent(root, to)
+	if path.Dir(from) != path.Dir(to) {
+		syncParent(root, from)
+	}
 	return nil
 }
 

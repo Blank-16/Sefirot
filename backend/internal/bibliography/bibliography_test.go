@@ -183,3 +183,66 @@ func TestCrossrefLookup(t *testing.T) {
 		t.Fatal("invalid DOI must be rejected before any request")
 	}
 }
+
+func TestBibTeXQuotedDelimitersAndRuneSafeTruncate(t *testing.T) {
+	src := `@article{q1, title = "Brace } and { inside", year = 2024}
+@inproceedings(q2, title = "Paren ) inside", year = 2025)
+@article{q3, title = {Quote " inside}, year = 2026}`
+	entries, errs := ParseBibTeX(src)
+	if len(errs) != 0 || len(entries) != 3 {
+		t.Fatalf("entries=%d errs=%v", len(entries), errs)
+	}
+	if got := truncate("éééé", 2); got != "éé…" {
+		t.Fatalf("truncate = %q, want éé…", got)
+	}
+	parts := splitConcat(`"A { B" # " C"`)
+	if len(parts) != 2 {
+		t.Fatalf("splitConcat ignored inQuote for braces: %#v", parts)
+	}
+}
+
+func TestFormatRISPreventsTagInjection(t *testing.T) {
+	out := FormatRIS([]Reference{{
+		Title:    "Paper\r\nER  - \nTY  - BOOK\nTI  - Evil",
+		Abstract: "Line one\nLine two",
+	}})
+	var tyCount, erCount, tiCount int
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "TY  - "):
+			tyCount++
+		case strings.HasPrefix(line, "ER  - "):
+			erCount++
+		case strings.HasPrefix(line, "TI  - "):
+			tiCount++
+		}
+	}
+	if tyCount != 1 || erCount != 1 || tiCount != 1 {
+		t.Fatalf("RIS tag injection detected (TY=%d ER=%d TI=%d):\n%s", tyCount, erCount, tiCount, out)
+	}
+	if strings.Contains(out, "\r") {
+		t.Fatalf("CR leaked into RIS output: %q", out)
+	}
+}
+
+func TestCrossrefValidatesURLSchemeAndUnescapesHTML(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"status":"ok","message":{"DOI":"10.1234/safe","type":"journal-article","title":["Safe"],"abstract":"<jats:p>A &amp; B&#x27;s &lt;value&gt;</jats:p>","URL":"javascript:alert(1)"}}`)
+	}))
+	defer srv.Close()
+	c := Crossref{BaseURL: srv.URL}
+	e, err := c.Lookup(t.Context(), "10.1234/safe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Field("url") != "" {
+		t.Fatalf("unsafe URL scheme leaked: %q", e.Field("url"))
+	}
+	if got := e.Field("abstract"); got != "A & B's <value>" {
+		t.Fatalf("abstract = %q, want %q", got, "A & B's <value>")
+	}
+	if safeHTTPURL("https://:8080") != "" {
+		t.Fatal("URL with empty hostname must be rejected")
+	}
+}

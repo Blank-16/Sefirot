@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -115,10 +116,28 @@ func (c Crossref) Lookup(ctx context.Context, doi string) (Entry, error) {
 		e.Fields["year"] = []string{fmt.Sprint(m.Issued.DateParts[0][0])}
 	}
 	e.Fields["doi"] = []string{firstNonEmpty(m.DOI, doi)}
-	e.Fields["url"] = []string{m.URL}
-	e.Fields["abstract"] = []string{strings.Join(strings.Fields(tagPattern.ReplaceAllString(m.Abstract, " ")), " ")}
+	if safeURL := safeHTTPURL(m.URL); safeURL != "" {
+		e.Fields["url"] = []string{safeURL}
+	}
+	e.Fields["abstract"] = []string{strings.Join(strings.Fields(html.UnescapeString(tagPattern.ReplaceAllString(m.Abstract, " "))), " ")}
 	e.Fields["keywords"] = m.Subject
 	return e, nil
+}
+
+func safeHTTPURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return ""
+	}
+	return raw
 }
 
 func escapeDOI(doi string) string {

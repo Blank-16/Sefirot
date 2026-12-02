@@ -90,13 +90,46 @@ func ParseBibTeX(text string) ([]Entry, []error) {
 
 func matchDelimiter(text string, open int, o, c byte) (int, error) {
 	depth := 0
+	braceDepth := 0
+	inQuote := false
 	for i := open; i < len(text); i++ {
-		switch text[i] {
-		case '\\':
+		ch := text[i]
+		if ch == '\\' {
 			i++
-		case o:
+			continue
+		}
+		if o == '{' {
+			if ch == '"' && depth <= 1 {
+				inQuote = !inQuote
+				continue
+			}
+			if inQuote {
+				continue
+			}
+			if ch == '{' {
+				depth++
+			} else if ch == '}' {
+				depth--
+				if depth == 0 {
+					return i, nil
+				}
+			}
+			continue
+		}
+		if ch == '"' && braceDepth == 0 {
+			inQuote = !inQuote
+			continue
+		}
+		if inQuote {
+			continue
+		}
+		if ch == '{' {
+			braceDepth++
+		} else if ch == '}' && braceDepth > 0 {
+			braceDepth--
+		} else if ch == o && braceDepth == 0 {
 			depth++
-		case c:
+		} else if ch == c && braceDepth == 0 {
 			depth--
 			if depth == 0 {
 				return i, nil
@@ -209,9 +242,13 @@ func splitConcat(v string) []string {
 		case '\\':
 			i++
 		case '{':
-			depth++
+			if !inQuote {
+				depth++
+			}
 		case '}':
-			depth--
+			if !inQuote {
+				depth--
+			}
 		case '"':
 			if depth == 0 {
 				inQuote = !inQuote
@@ -226,15 +263,21 @@ func splitConcat(v string) []string {
 	return append(parts, v[last:])
 }
 
+var builtinMonths = map[string]string{
+	"jan": "January", "feb": "February", "mar": "March", "apr": "April",
+	"may": "May", "jun": "June", "jul": "July", "aug": "August",
+	"sep": "September", "oct": "October", "nov": "November", "dec": "December",
+}
+
 func builtinMonth(s string) string {
-	months := map[string]string{"jan": "January", "feb": "February", "mar": "March", "apr": "April", "may": "May", "jun": "June", "jul": "July", "aug": "August", "sep": "September", "oct": "October", "nov": "November", "dec": "December"}
-	return months[strings.ToLower(s)]
+	return builtinMonths[strings.ToLower(s)]
 }
 
 func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
-	if len(s) > n {
-		return s[:n] + "…"
+	runes := []rune(s)
+	if len(runes) > n {
+		return string(runes[:n]) + "…"
 	}
 	return s
 }
