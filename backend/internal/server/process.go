@@ -1,7 +1,8 @@
-package main
+package server
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 
@@ -19,8 +20,15 @@ type terminalProcess interface {
 type crossTerminalProcess struct{ pty crosspty.Pty }
 
 func startTerminalProcess(cmd *exec.Cmd) (terminalProcess, error) {
+	argv := cmd.Args
+	if len(argv) == 0 {
+		argv = []string{cmd.Path}
+	} else if cmd.Path != "" {
+		argv = append([]string(nil), argv...)
+		argv[0] = cmd.Path
+	}
 	cfg := crosspty.CommandConfig{
-		Argv: cmd.Args,
+		Argv: argv,
 		Dir:  cmd.Dir,
 		Env:  cmd.Env,
 		Size: crosspty.TermSize{Rows: 30, Cols: 100},
@@ -53,3 +61,5 @@ func (p *crossTerminalProcess) Resize(rows, cols uint16) error {
 }
 
 func terminalBackendAvailable() bool { return true }
+
+func TerminationSignals() []os.Signal { return terminationSignals() }

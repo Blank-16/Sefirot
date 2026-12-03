@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"os"
@@ -13,10 +13,10 @@ func TestResolveAppPathsKeepsLegacyLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	temp := t.TempDir()
-	if err := os.Mkdir(filepath.Join(temp, "vault"), 0755); err != nil {
+	if err := os.Mkdir(filepath.Join(temp, "vault"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(temp, "vault", "Existing.html"), []byte("legacy note"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(temp, "vault", "Existing.html"), []byte("legacy note"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chdir(temp); err != nil {
@@ -24,11 +24,11 @@ func TestResolveAppPathsKeepsLegacyLayout(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(original) })
 
-	got, err := resolveAppPaths("", "", "")
+	got, err := ResolveAppPaths("", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.dataDir != temp || got.vaultDir != filepath.Join(temp, "vault") || got.dbPath != filepath.Join(temp, "index.db") {
+	if got.DataDir != temp || got.VaultDir != filepath.Join(temp, "vault") || got.DBPath != filepath.Join(temp, "index.db") {
 		t.Fatalf("legacy paths not preserved: %#v", got)
 	}
 }
@@ -39,14 +39,14 @@ func TestResolveAppPathsIgnoresShippedWelcomeOnlyVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	temp := t.TempDir()
-	if err := os.Mkdir(filepath.Join(temp, "vault"), 0755); err != nil {
+	if err := os.Mkdir(filepath.Join(temp, "vault"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(temp, "vault", "welcome.html"), []byte("seed"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(temp, "vault", "welcome.html"), []byte("seed"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dataHome := filepath.Join(temp, "xdg-data")
-	if err := os.Mkdir(dataHome, 0755); err != nil {
+	if err := os.Mkdir(dataHome, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_DATA_HOME", dataHome)
@@ -55,32 +55,32 @@ func TestResolveAppPathsIgnoresShippedWelcomeOnlyVault(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(original) })
 
-	got, err := resolveAppPaths("", "", "")
+	got, err := ResolveAppPaths("", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := defaultDataDir()
+	want, err := DefaultDataDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.dataDir != want || got.vaultDir != filepath.Join(want, "vault") || got.dbPath != filepath.Join(want, "index.db") {
+	if got.DataDir != want || got.VaultDir != filepath.Join(want, "vault") || got.DBPath != filepath.Join(want, "index.db") {
 		t.Fatalf("fresh install should use OS data directory: %#v", got)
 	}
 }
 
 func TestResolveAppPathsExplicitDataDirectory(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "sefirot-data")
-	got, err := resolveAppPaths(base, "", "")
+	got, err := ResolveAppPaths(base, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.dataDir != base || got.vaultDir != filepath.Join(base, "vault") || got.dbPath != filepath.Join(base, "index.db") {
+	if got.DataDir != base || got.VaultDir != filepath.Join(base, "vault") || got.DBPath != filepath.Join(base, "index.db") {
 		t.Fatalf("unexpected explicit paths: %#v", got)
 	}
 }
 
 func TestDefaultDataDirUsesPlatformConvention(t *testing.T) {
-	dir, err := defaultDataDir()
+	dir, err := DefaultDataDir()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,13 +88,9 @@ func TestDefaultDataDirUsesPlatformConvention(t *testing.T) {
 		t.Fatalf("data directory must be absolute: %q", dir)
 	}
 	switch runtime.GOOS {
-	case "windows":
+	case "windows", "darwin":
 		if filepath.Base(dir) != "SEFIROT" {
-			t.Fatalf("unexpected Windows data directory: %q", dir)
-		}
-	case "darwin":
-		if filepath.Base(dir) != "SEFIROT" {
-			t.Fatalf("unexpected macOS data directory: %q", dir)
+			t.Fatalf("unexpected data directory: %q", dir)
 		}
 	default:
 		if filepath.Base(dir) != "sefirot" {

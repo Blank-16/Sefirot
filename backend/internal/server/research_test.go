@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"bytes"
@@ -27,11 +27,12 @@ func seedPaper(t *testing.T, a *testApp) int64 {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	fw, _ := mw.CreateFormFile("pdf", "x.pdf")
-	fw.Write([]byte("%PDF-1.4 test"))
-	mw.Close()
+	_, _ = fw.Write([]byte("%PDF-1.4 test"))
+	_ = mw.Close()
 	req := httptest.NewRequest("POST", "http://127.0.0.1:43999"+p+"/pdf", &body)
 	req.Host = "127.0.0.1:43999"
 	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Vault-Token", a.token)
 	w := httptest.NewRecorder()
 	a.h.ServeHTTP(w, req)
 	expect(t, w, 200)
@@ -52,7 +53,7 @@ func TestResearchSurvivesIndexLoss(t *testing.T) {
 	}
 	defer fresh.Close()
 	b := &App{root: a.root, db: fresh}
-	n, err := b.rebuildResearch(t.Context())
+	n, err := b.RebuildResearch(t.Context())
 	if err != nil || n != 1 {
 		t.Fatalf("rebuild = %d, %v", n, err)
 	}
@@ -63,9 +64,64 @@ func TestResearchSurvivesIndexLoss(t *testing.T) {
 	if rec.Paper.Title != "On Things" || rec.Paper.DOI != "10.1/abc" || len(rec.Citations) != 1 || len(rec.Annotations) != 1 || rec.Paper.SourceFile == "" {
 		t.Fatalf("restored record incomplete: %+v", rec)
 	}
-	n, _ = b.rebuildResearch(t.Context())
+	n, _ = b.RebuildResearch(t.Context())
 	if n != 0 {
 		t.Fatalf("second rebuild must be a no-op, restored %d", n)
+	}
+}
+
+func TestResearchPDFEndpointAndValidation(t *testing.T) {
+	a := newTestApp(t)
+	id := seedPaper(t, a)
+	rec, _ := a.do(t, "GET", "/api/research/"+itoa(id)+"/pdf", nil)
+	expect(t, rec, 200)
+	if rec.Header().Get("Content-Type") != "application/pdf" || !strings.HasPrefix(rec.Body.String(), "%PDF-1.4") {
+		t.Fatalf("unexpected PDF response: ct=%q body=%q", rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+
+	// Non-PDF upload must fail with 400 and leave no tmp file behind.
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("pdf", "bad.pdf")
+	_, _ = fw.Write([]byte("not a pdf"))
+	_ = mw.Close()
+	req := httptest.NewRequest("POST", "http://127.0.0.1:43999/api/research/"+itoa(id)+"/pdf", &body)
+	req.Host = "127.0.0.1:43999"
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Vault-Token", a.token)
+	w := httptest.NewRecorder()
+	a.h.ServeHTTP(w, req)
+	expect(t, w, 400)
+}
+
+func TestResearchDOIConflictReturns409(t *testing.T) {
+	a := newTestApp(t)
+	rec, _ := a.do(t, "POST", "/api/research", map[string]any{"title": "First", "doi": "10.1000/dup"})
+	expect(t, rec, 200)
+	rec, _ = a.do(t, "POST", "/api/research", map[string]any{"title": "Second", "doi": "10.1000/DUP"})
+	expect(t, rec, 409)
+}
+
+func TestResearchCiteKeyAndEntryTypePersist(t *testing.T) {
+	a := newTestApp(t)
+	rec, created := a.do(t, "POST", "/api/research", map[string]any{
+		"title":     "Manual Paper",
+		"citeKey":   "manual2026",
+		"entryType": "article",
+	})
+	expect(t, rec, 200)
+	if created["citeKey"] != "manual2026" || created["entryType"] != "article" || created["metadataOrigin"] != "manual" {
+		t.Fatalf("create did not persist citeKey/entryType: %v", created)
+	}
+	id := itoa(int64(created["id"].(float64)))
+	rec, updated := a.do(t, "PUT", "/api/research/"+id, map[string]any{
+		"title":     "Manual Paper",
+		"citeKey":   "manual2026b",
+		"entryType": "book",
+	})
+	expect(t, rec, 200)
+	if updated["citeKey"] != "manual2026b" || updated["entryType"] != "book" {
+		t.Fatalf("update did not persist citeKey/entryType: %v", updated)
 	}
 }
 
@@ -87,15 +143,21 @@ func TestResearchExportImportRoundTrip(t *testing.T) {
 	}
 }
 
-func TestResearchDeleteIsRecoverable(t *testing.T) {
+func TestResearchDeleteLinkedTrashBundleRestoresPDF(t *testing.T) {
 	a := newTestApp(t)
 	id := seedPaper(t, a)
 	p := "/api/research/" + itoa(id)
+	_, detail := a.do(t, "GET", p, nil)
+	pdfPath := detail["paper"].(map[string]any)["sourceFile"].(string)
+
 	rec, _ := a.do(t, "DELETE", p, nil)
 	expect(t, rec, http.StatusNoContent)
 	rec, _ = a.do(t, "GET", p, nil)
 	expect(t, rec, 404)
-	if n, _ := a.rebuildResearch(t.Context()); n != 0 {
+	if _, err := os.Stat(filepath.Join(a.vaultDir, filepath.FromSlash(pdfPath))); !os.IsNotExist(err) {
+		t.Fatal("linked PDF should have moved to trash with record")
+	}
+	if n, _ := a.RebuildResearch(t.Context()); n != 0 {
 		t.Fatal("deleted paper must not be resurrected by rebuild")
 	}
 	_, list := a.do(t, "GET", "/api/trash", nil)
@@ -113,6 +175,9 @@ func TestResearchDeleteIsRecoverable(t *testing.T) {
 	expect(t, rec, 200)
 	rec, _ = a.do(t, "GET", p, nil)
 	expect(t, rec, 200)
+	if _, err := os.Stat(filepath.Join(a.vaultDir, filepath.FromSlash(pdfPath))); err != nil {
+		t.Fatalf("linked PDF was not restored with record: %v", err)
+	}
 }
 
 func TestResearchChildDeletion(t *testing.T) {
@@ -194,12 +259,13 @@ func TestReferenceImportExportRoundTrip(t *testing.T) {
 	expect(t, rec, 400)
 }
 
-func TestRISImportAndClientCannotForgeProvenance(t *testing.T) {
+func TestRISImportWithAtSignAndProvenanceGuard(t *testing.T) {
 	a := newTestApp(t)
-	rec, out := a.do(t, "POST", "/api/research/import", []byte("TY  - JOUR\nTI  - RIS Paper\nAU  - Curie, Marie\nPY  - 1898\nDO  - 10.1000/ris1\nER  - \n"))
+	ris := "TY  - JOUR\nTI  - RIS Paper With Email\nAU  - Curie, Marie\nN1  - contact marie@example.org\nPY  - 1898\nDO  - 10.1000/ris1\nER  - \n"
+	rec, out := a.do(t, "POST", "/api/research/import", []byte(ris))
 	expect(t, rec, 200)
 	if len(out["imported"].([]any)) != 1 || out["format"] != "ris" {
-		t.Fatalf("ris import: %v", out)
+		t.Fatalf("RIS with @ must still detect as ris: %v", out)
 	}
 	rec, created := a.do(t, "POST", "/api/research", map[string]any{"title": "Mine", "metadataOrigin": "crossref", "sourceRecord": "forged", "citeKey": "forged"})
 	expect(t, rec, 200)
@@ -224,7 +290,7 @@ func TestDOILookupIsOptInAndRecordsProvenance(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"message":{"DOI":"10.1234/found","title":["Looked Up"],"author":[{"given":"A","family":"B"}],"issued":{"date-parts":[[2020]]}}}`))
+		_, _ = w.Write([]byte(`{"message":{"DOI":"10.1234/found","title":["Looked Up"],"author":[{"given":"A","family":"B"}],"issued":{"date-parts":[[2020]]}}}`))
 	}))
 	defer srv.Close()
 	a.crossref.BaseURL = srv.URL

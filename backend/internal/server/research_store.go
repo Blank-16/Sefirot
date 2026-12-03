@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -20,8 +20,6 @@ func researchRecordPath(id int64) string {
 	return path.Join("research", strconv.FormatInt(id, 10), researchRecordName)
 }
 
-// persistResearch writes the authoritative copy of a research record into the vault.
-// The SQLite rows are an index of these files and can be rebuilt from them.
 func (a *App) persistResearch(ctx context.Context, id int64) error {
 	rec, err := a.db.ResearchRecord(ctx, id)
 	if err != nil {
@@ -37,8 +35,7 @@ func (a *App) persistResearch(ctx context.Context, id int64) error {
 	return nil
 }
 
-// rebuildResearch restores records from the vault into the index.
-func (a *App) rebuildResearch(ctx context.Context) (int, error) {
+func (a *App) RebuildResearch(ctx context.Context) (int, error) {
 	dirs, err := indexing.ReadDir(a.root, "research")
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -48,7 +45,7 @@ func (a *App) rebuildResearch(ctx context.Context) (int, error) {
 	}
 	restored := 0
 	for _, d := range dirs {
-		if !d.IsDir() {
+		if d.Type()&os.ModeSymlink != 0 || !d.IsDir() {
 			continue
 		}
 		rel := path.Join("research", d.Name(), researchRecordName)

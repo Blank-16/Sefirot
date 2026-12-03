@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"encoding/json"
@@ -13,8 +13,6 @@ import (
 
 const maxSettingsBytes = 64 << 10
 
-// Settings holds interface preferences. They are stored beside the index, not in
-// the browser, so they survive origin changes (desktop port selection, WSL/Windows).
 type Settings struct {
 	Theme        string         `json:"theme"`
 	Tabs         []string       `json:"tabs"`
@@ -141,7 +139,7 @@ func (st *settingsStore) save(s Settings) error {
 func (a *App) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 	s, err := a.settings.load()
 	if err != nil {
-		jsonError(w, 500, err)
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, s)
@@ -151,15 +149,15 @@ func (a *App) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxSettingsBytes)
 	var s Settings
 	if err := decodeJSON(r, &s); err != nil {
-		jsonError(w, 400, err)
+		jsonError(w, http.StatusBadRequest, err)
 		return
 	}
 	if err := validateSettings(&s); err != nil {
-		jsonError(w, 400, err)
+		jsonError(w, http.StatusBadRequest, err)
 		return
 	}
 	if err := a.settings.save(s); err != nil {
-		jsonError(w, 500, err)
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, s)
@@ -168,7 +166,7 @@ func (a *App) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleIntegrity(w http.ResponseWriter, r *http.Request) {
 	rep, err := a.db.Integrity(r.Context())
 	if err != nil {
-		jsonError(w, 500, err)
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, rep)
@@ -177,12 +175,12 @@ func (a *App) handleIntegrity(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleResolve(w http.ResponseWriter, r *http.Request) {
 	target := strings.TrimSpace(r.URL.Query().Get("target"))
 	if target == "" || len(target) > 512 {
-		jsonError(w, 400, errors.New("target is required"))
+		jsonError(w, http.StatusBadRequest, errors.New("target is required"))
 		return
 	}
 	idx, err := a.db.LinkIndex(r.Context())
 	if err != nil {
-		jsonError(w, 500, err)
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	resolved, candidates := idx.Resolve(target)

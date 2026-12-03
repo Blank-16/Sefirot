@@ -1,17 +1,18 @@
-package main
+package server
 
 import (
 	"errors"
 	"net/http"
 	"os"
-	"sefirot/internal/indexing"
 	"strings"
+
+	"sefirot/internal/indexing"
 )
 
 func (a *App) handleGraph(w http.ResponseWriter, r *http.Request) {
 	nodes, edges, err := a.db.Graph(r.Context(), r.URL.Query().Get("path"))
 	if err != nil {
-		jsonError(w, 500, err)
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, map[string]any{"nodes": nodes, "edges": edges})
@@ -20,7 +21,7 @@ func (a *App) handleGraph(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleAIContext(w http.ResponseWriter, r *http.Request) {
 	rel, err := indexing.SafeRelativePath(r.URL.Query().Get("path"))
 	if err != nil {
-		jsonError(w, 400, err)
+		jsonError(w, http.StatusBadRequest, err)
 		return
 	}
 	result, err := a.db.AIContext(r.Context(), rel)
@@ -28,7 +29,7 @@ func (a *App) handleAIContext(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, os.ErrNotExist) || strings.Contains(strings.ToLower(err.Error()), "no rows") {
 			http.NotFound(w, r)
 		} else {
-			jsonError(w, 500, err)
+			jsonError(w, http.StatusInternalServerError, err)
 		}
 		return
 	}

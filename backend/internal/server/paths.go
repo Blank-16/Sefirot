@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"errors"
@@ -8,15 +8,15 @@ import (
 	"strings"
 )
 
-type appPaths struct {
-	dataDir  string
-	vaultDir string
-	dbPath   string
+type AppPaths struct {
+	DataDir  string
+	VaultDir string
+	DBPath   string
 }
 
-func defaultDataDir() (string, error) {
+func DefaultDataDir() (string, error) {
 	if runtime.GOOS == "windows" {
-		base, err := os.UserCacheDir() // %LOCALAPPDATA%
+		base, err := os.UserCacheDir()
 		if err != nil {
 			return "", err
 		}
@@ -42,7 +42,7 @@ func defaultDataDir() (string, error) {
 	return filepath.Join(home, ".local", "share", "sefirot"), nil
 }
 
-func resolveAppPaths(dataDir, vaultDir, dbPath string) (appPaths, error) {
+func ResolveAppPaths(dataDir, vaultDir, dbPath string) (AppPaths, error) {
 	if dataDir == "" {
 		dataDir = os.Getenv("SEFIROT_DATA_DIR")
 	}
@@ -60,14 +60,14 @@ func resolveAppPaths(dataDir, vaultDir, dbPath string) (appPaths, error) {
 	}
 	if dataDir == "" {
 		var err error
-		dataDir, err = defaultDataDir()
+		dataDir, err = DefaultDataDir()
 		if err != nil {
-			return appPaths{}, err
+			return AppPaths{}, err
 		}
 	}
 	absData, err := filepath.Abs(dataDir)
 	if err != nil {
-		return appPaths{}, err
+		return AppPaths{}, err
 	}
 	if vaultDir == "" {
 		vaultDir = filepath.Join(absData, "vault")
@@ -77,13 +77,13 @@ func resolveAppPaths(dataDir, vaultDir, dbPath string) (appPaths, error) {
 	}
 	absVault, err := filepath.Abs(vaultDir)
 	if err != nil {
-		return appPaths{}, err
+		return AppPaths{}, err
 	}
 	absDB, err := filepath.Abs(dbPath)
 	if err != nil {
-		return appPaths{}, err
+		return AppPaths{}, err
 	}
-	return appPaths{dataDir: absData, vaultDir: absVault, dbPath: absDB}, nil
+	return AppPaths{DataDir: absData, VaultDir: absVault, DBPath: absDB}, nil
 }
 
 func hasLegacyWorkingDirectory() bool {

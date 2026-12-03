@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package server
 
 import (
 	"os"
@@ -11,7 +11,11 @@ func defaultShellCommand() *exec.Cmd {
 	for _, candidate := range []struct {
 		name string
 		args []string
-	}{{"pwsh.exe", []string{"-NoLogo"}}, {"powershell.exe", []string{"-NoLogo"}}, {"cmd.exe", nil}} {
+	}{
+		{"pwsh.exe", []string{"-NoLogo"}},
+		{"powershell.exe", []string{"-NoLogo"}},
+		{"cmd.exe", nil},
+	} {
 		if path, err := exec.LookPath(candidate.name); err == nil {
 			return exec.Command(path, candidate.args...)
 		}
