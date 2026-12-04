@@ -1,0 +1,249 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brass: var(--brass);
+  --color-brass-soft: var(--brass-soft);
+  --color-moss: var(--moss);
+  --color-moss-soft: var(--moss-soft);
+
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-reading);
+  --font-mono: var(--font-code);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --font-ui: "Avenir Next", "Segoe UI", "Lato", system-ui, -apple-system, sans-serif;
+  --font-reading: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-code: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --radius: 0.375rem;
+
+  /* Warm paper light archive (WCAG AA >= 4.5:1 for secondary ink) */
+  --background: #f7f6f2;
+  --surface: #eeede8;
+  --raised: #fbfaf7;
+  --foreground: #171717;
+  --card: #fbfaf7;
+  --card-foreground: #171717;
+  --popover: #fbfaf7;
+  --popover-foreground: #171717;
+  --primary: #7b6227;
+  --primary-foreground: #fbfaf7;
+  --secondary: #e7e5de;
+  --secondary-foreground: #171717;
+  --muted: #e7e5de;
+  --muted-foreground: #5c5d55;
+  --faint: #63645c;
+  --accent: #e8e0ce;
+  --accent-foreground: #171717;
+  --destructive: #943d34;
+  --destructive-foreground: #fbfaf7;
+  --border: #d6d3c7;
+  --border-strong: #bcb8aa;
+  --input: #cac6b8;
+  --ring: #85682a;
+
+  --brass: #72561c;
+  --brass-soft: #e8e0ce;
+  --moss: #3f5244;
+  --moss-soft: #dfe5dc;
+  --danger: #943d34;
+
+  /* Semantic aliases matching SEFIROT archive vocabulary */
+  --paper: var(--background);
+  --paper-raised: var(--raised);
+  --paper-low: var(--surface);
+  --ink: var(--foreground);
+  --line: var(--border);
+  --line-strong: var(--border-strong);
+  --app-bg: var(--background);
+  --panel-bg: var(--surface);
+  --surface-bg: var(--raised);
+  --editor-bg: #faf9f5;
+  --control-bg: #f3f2ed;
+  --hover-bg: #e5e2d8;
+  --graph-bg: #fbfaf7;
+  --graph-node: #3a4038;
+  --graph-edge: #6f7468;
+  --graph-text: #444940;
+  --graph-accent: #7b6227;
+  --graph-tag: #3f5244;
+  --shadow: 0 12px 32px rgba(23, 23, 23, 0.12);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"],
+.dark {
+  /* Pure-black dark archive */
+  --background: #000000;
+  --surface: #090909;
+  --raised: #141414;
+  --foreground: #e9e8df;
+  --card: #090909;
+  --card-foreground: #e9e8df;
+  --popover: #141414;
+  --popover-foreground: #e9e8df;
+  --primary: #b69b5b;
+  --primary-foreground: #0a0906;
+  --secondary: #141414;
+  --secondary-foreground: #e9e8df;
+  --muted: #141414;
+  --muted-foreground: #a09f93;
+  --faint: #87867c;
+  --accent: #1d1a11;
+  --accent-foreground: #e9e8df;
+  --destructive: #d17a6f;
+  --destructive-foreground: #140908;
+  --border: #242424;
+  --border-strong: #343430;
+  --input: #2a2a26;
+  --ring: #b69b5b;
+
+  --brass: #b69b5b;
+  --brass-soft: #211c10;
+  --moss: #9cab91;
+  --moss-soft: #111812;
+  --danger: #d17a6f;
+
+  --paper: var(--background);
+  --paper-raised: var(--raised);
+  --paper-low: var(--surface);
+  --ink: var(--foreground);
+  --line: var(--border);
+  --line-strong: var(--border-strong);
+  --app-bg: #000000;
+  --panel-bg: #090909;
+  --surface-bg: #141414;
+  --editor-bg: #030303;
+  --control-bg: #0d0d0d;
+  --hover-bg: #191916;
+  --graph-bg: #000000;
+  --graph-node: #d8d7ce;
+  --graph-edge: #5c5c54;
+  --graph-text: #c2c1b6;
+  --graph-accent: #b69b5b;
+  --graph-tag: #9cab91;
+  --shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    height: 100%;
+    min-height: 100dvh;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--brass-soft);
+    color: var(--foreground);
+  }
+
+  /* Subtle archive scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--border-strong);
+    border: 2px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+  }
+}
+
+.h-app-screen {
+  height: 100dvh;
+  min-height: 100svh;
+}
+
+.font-reading {
+  font-family: var(--font-reading);
+}
+
+/* Compatibility container for @xterm/xterm inside flex layouts */
+.xterm-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #000000;
+}
+
+.xterm-host .xterm {
+  height: 100%;
+  padding: 0.5rem;
+}
+
+.xterm-host .xterm-viewport {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+
+.xterm-host .xterm-helper-textarea {
+  position: absolute;
+}
