@@ -25,27 +25,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build local frontend assets
-        run: npm install && npm run frontend:build
+      - name: Install and build frontend static export
+        run: |
+          cd frontend && npm ci
+          cd .. && npm run frontend:build
+      - name: Typecheck and lint frontend
+        run: cd frontend && npm run typecheck && npm run lint
       - name: Check formatting
         shell: bash
-        run: test -z "$(find . -name '*.go' -not -path './vendor/*' -print0 | xargs -0 gofmt -l)"
-      - name: Verify frontend JavaScript
-        shell: bash
-        run: for file in backend/web/app.js backend/web/js/*.js; do node --check "$file"; done
-      - name: Download dependencies
-        run: cd backend && go mod tidy
-      - name: Static analysis
-        run: cd backend && go vet ./...
-      - name: Check go.sum is committed
+        run: test -z "$(find backend -name '*.go' -print0 | xargs -0 gofmt -l)"
+      - name: Check dependency direction
         shell: bash
         run: |
-          if [ ! -f backend/go.sum ]; then echo "::warning::backend/go.sum is not committed; run 'go mod tidy' in backend/ and commit it so builds are reproducible and verified."; fi
-      - name: Test
-        run: cd backend && go test ./...
+          cd backend
+          ! go list -f '{{.ImportPath}} {{.Imports}}' ./internal/database ./internal/indexing ./internal/vaultfs ./internal/instance ./internal/semantic ./internal/bibliography ./internal/mathsearch | grep -E 'sefirot/internal/(server|sync)'
+          ! go list -f '{{.Imports}}' ./internal/sync | grep -q 'net/http'
+      - name: Static analysis
+        run: cd backend && go vet ./...
       - name: Test with race detector
         if: runner.os != 'Windows'
-        run: cd backend && go test -race ./...
+        run: cd backend && go test -race -count=1 ./...
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        run: cd backend && go test -count=1 ./...
       - name: Build
         run: cd backend && go build ./...
       - name: Runtime smoke test (Unix)
@@ -82,6 +84,13 @@ jobs:
           go-version: "1.25.x"
           cache: true
           cache-dependency-path: backend/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build frontend static export
+        run: |
+          cd frontend && npm ci
+          cd .. && npm run frontend:build
       - name: Build target
         shell: bash
         run: |
@@ -108,17 +117,8 @@ jobs:
           node-version: "22"
       - name: Build frontend assets and server
         run: |
-          npm install && npm run frontend:build
-          cd backend && go mod tidy && go build -o ../sefirot .
-      - name: Install Chromium for Playwright
-        run: pip install playwright && python -m playwright install --with-deps chromium
-      - name: Run browser checks
-        run: |
-          ./sefirot --data-dir "$RUNNER_TEMP/sefirot-e2e" --port 18080 &
-          for i in $(seq 1 50); do curl -sf http://127.0.0.1:18080/api/health >/dev/null && break; sleep 0.2; done
-          SHOT_DIR=shots python scripts/e2e/run.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ui-screenshots
-          path: shots
+          cd frontend && npm ci
+          cd .. && npm run frontend:build
+          cd backend && go build -o ../sefirot .
+      - name: Smoke test exported UI and API
+        run: bash scripts/smoke-test.sh
