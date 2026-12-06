@@ -18,5 +18,9 @@
 /desktop/src-tauri/binaries/sefirot-server-*
 
 /node_modules/
-/backend/web/tailwind.css
-/backend/web/vendor/
+/frontend/node_modules/
+/frontend/.next/
+/frontend/out/
+/frontend/public/vendor/
+/backend/web/*
+!/backend/web/.gitkeep
