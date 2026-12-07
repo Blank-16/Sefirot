@@ -22,5 +22,7 @@
 /frontend/.next/
 /frontend/out/
 /frontend/public/vendor/
+/frontend/next-env.d.ts
+/frontend/tsconfig.tsbuildinfo
 /backend/web/*
 !/backend/web/.gitkeep
