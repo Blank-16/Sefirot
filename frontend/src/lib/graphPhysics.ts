@@ -778,7 +778,7 @@ export class GraphSimulation {
     this.vx[index] = 0;
     this.vy[index] = 0;
     this.vz[index] = 0;
-    this.reheat(0.65);
+    this.reheat(0.8);
   }
 
   endDrag(index: number): void {
@@ -790,10 +790,10 @@ export class GraphSimulation {
     if (!id || !this.explicitPinned.has(id)) {
       this.pinned[index] = 0;
     }
-    this.reheat(0.35);
+    this.reheat(0.55);
   }
 
-  settle(ticks = 140, params: GraphPhysicsParams): void {
+  settle(ticks = 180, params: GraphPhysicsParams): void {
     const stepParams: GraphPhysicsParams = {
       ...params,
       animate: false,
@@ -827,8 +827,8 @@ export class GraphSimulation {
       this.modeTransition = Math.min(1, this.modeTransition + dtClamped * 2.4);
     }
 
-    const activePhysics = this.alpha > 0.003 || this.dragIndex >= 0;
-    if (!activePhysics && !ambientOn && this.modeTransition >= 1) {
+    const activePhysics = this.alpha > 0.003 || this.dragIndex >= 0 || ambientOn;
+    if (!activePhysics && this.modeTransition >= 1) {
       return false;
     }
 
@@ -852,7 +852,12 @@ export class GraphSimulation {
       fz[i] = 0;
     }
 
-    const energy = activePhysics ? Math.max(0.04, this.alpha) : 0;
+    const energy =
+      this.alpha > 0.003 || this.dragIndex >= 0
+        ? Math.max(0.05, this.alpha)
+        : ambientOn
+          ? 0.06
+          : 0;
 
     if (activePhysics) {
       const centerK = params.centerForce * 0.025 * energy;
@@ -979,7 +984,7 @@ export class GraphSimulation {
         }
       }
 
-      const linkK = params.linkForce * 0.12 * energy;
+      const linkK = params.linkForce * 0.18 * energy;
       const baseDist = Math.max(10, params.linkDistance);
       const tagDist = Math.max(10, baseDist * 0.72);
       if (linkK > 0) {
@@ -1014,7 +1019,7 @@ export class GraphSimulation {
 
     if (ambientOn) {
       const t = this.simTime;
-      const driftAmp = 0.036;
+      const driftAmp = 0.05;
       const phase = this.phase;
       for (let i = 0; i < n; i++) {
         if (pinned[i] > 0.5) continue;
@@ -1027,8 +1032,8 @@ export class GraphSimulation {
       }
     }
 
-    const damping = Math.pow(0.84, dtNorm);
-    const maxSpeed = 24;
+    const damping = Math.pow(0.905, dtNorm);
+    const maxSpeed = 28;
     const maxSpeedSq = maxSpeed * maxSpeed;
     const zBlend = Math.min(1, dtClamped * 5.2);
     const targetZ = this.targetZ;
@@ -1097,9 +1102,9 @@ export class GraphSimulation {
     }
 
     if (this.dragIndex >= 0) {
-      this.alpha = Math.max(this.alpha, 0.28);
+      this.alpha = Math.max(this.alpha, 0.38);
     } else if (this.alpha > 0) {
-      this.alpha *= Math.pow(0.986, dtNorm);
+      this.alpha *= Math.pow(0.989, dtNorm);
       if (this.alpha < 0.003) {
         this.alpha = 0;
       }
