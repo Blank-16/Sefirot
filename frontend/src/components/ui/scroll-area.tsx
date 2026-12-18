@@ -13,7 +13,7 @@ export const ScrollArea = React.forwardRef<
     className={cn("relative overflow-hidden", className)}
     {...props}
   >
-    <ScrollPrimitive.Viewport className="h-full w-full rounded-[inherit]">
+    <ScrollPrimitive.Viewport className="h-full w-full rounded-[inherit] [&>div]:!block [&>div]:!min-w-0">
       {children}
     </ScrollPrimitive.Viewport>
     <ScrollPrimitive.Scrollbar

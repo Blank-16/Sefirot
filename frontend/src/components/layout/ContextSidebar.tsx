@@ -63,7 +63,7 @@ export function ContextSidebar({
     <aside
       aria-label="Document details"
       className={cn(
-        "hidden h-full w-72 shrink-0 flex-col border-l border-[var(--line)] bg-[var(--paper)] lg:flex",
+        "hidden h-full w-72 shrink-0 flex-col overflow-hidden border-l border-[var(--line)] bg-[var(--paper)] lg:flex",
         className,
       )}
     >
@@ -89,9 +89,9 @@ export function ContextSidebar({
           Open a note to inspect its summary, outline, backlinks, and properties.
         </div>
       ) : (
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-4 p-3.5 text-xs">
-            <section aria-labelledby="ctx-summary-heading" className="flex flex-col gap-1.5">
+        <ScrollArea className="min-h-0 min-w-0 flex-1">
+          <div className="flex w-full min-w-0 flex-col gap-4 overflow-hidden p-3.5 text-xs">
+            <section aria-labelledby="ctx-summary-heading" className="flex min-w-0 flex-col gap-1.5">
               <h2
                 id="ctx-summary-heading"
                 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted-foreground)]"
@@ -99,7 +99,7 @@ export function ContextSidebar({
                 Summary
               </h2>
               {summary ? (
-                <p className="font-reading text-[13px] leading-relaxed text-[var(--ink)]/90">
+                <p className="font-reading min-w-0 break-words text-[13px] leading-relaxed text-[var(--ink)]/90 [overflow-wrap:anywhere]">
                   {summary}
                 </p>
               ) : (
@@ -110,14 +110,14 @@ export function ContextSidebar({
             {detailSummary && (
               <>
                 <Separator />
-                <section aria-labelledby="ctx-detail-heading" className="flex flex-col gap-1.5">
+                <section aria-labelledby="ctx-detail-heading" className="flex min-w-0 flex-col gap-1.5">
                   <h2
                     id="ctx-detail-heading"
                     className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted-foreground)]"
                   >
                     Detail summary
                   </h2>
-                  <p className="text-[12px] leading-relaxed text-[var(--muted-foreground)]">
+                  <p className="min-w-0 break-words text-[12px] leading-relaxed text-[var(--muted-foreground)] [overflow-wrap:anywhere]">
                     {detailSummary}
                   </p>
                 </section>
@@ -197,7 +197,7 @@ export function ContextSidebar({
               >
                 Properties
               </h2>
-              <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1.5 text-[11px]">
+              <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1.5 text-[11px]">
                 <dt className="text-[var(--muted-foreground)]">Format</dt>
                 <dd className="text-[var(--ink)]">
                   {note.isMarkdown ? "Markdown" : "HTML"}
