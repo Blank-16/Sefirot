@@ -110,6 +110,7 @@ type terminalSession struct {
 	closeErr      error
 	mu            sync.Mutex
 	runID         int64
+	finished      chan struct{}
 	done          chan struct{}
 	stopRequested bool
 	replay        *ringBuffer
@@ -352,6 +353,7 @@ func (a *App) handleTerminalStart(w http.ResponseWriter, r *http.Request) {
 		startedAt: time.Now(),
 		process:   process,
 		runID:     runID,
+		finished:  make(chan struct{}),
 		done:      make(chan struct{}),
 		replay:    newRingBuffer(terminalReplayBytes),
 	}
@@ -375,6 +377,7 @@ func (a *App) handleTerminalStart(w http.ResponseWriter, r *http.Request) {
 			status = "failed"
 		}
 		_ = a.db.FinishAgentRun(context.Background(), runID, status, exitCode)
+		close(s.finished)
 		if closeErr := s.closeProcess(); closeErr != nil {
 			log.Printf("terminal %s cleanup: %v", shortID(id), closeErr)
 		}
@@ -546,6 +549,12 @@ func (a *App) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			select {
 			case chunk, ok := <-sub.ch:
 				if !ok {
+					select {
+					case <-s.finished:
+					case <-sub.stop:
+						return
+					case <-time.After(150 * time.Millisecond):
+					}
 					_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 					_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "process ended"))
 					_ = conn.Close()
@@ -616,12 +625,14 @@ func (a *App) handleTerminalSessions(w http.ResponseWriter, r *http.Request) {
 	a.terminalMu.Lock()
 	for _, s := range a.terminals {
 		s.mu.Lock()
-		out = append(out, item{
-			ID:        s.id,
-			Profile:   s.profile,
-			StartedAt: s.startedAt.UTC().Format(time.RFC3339),
-			Attached:  s.sub != nil,
-		})
+		if !s.exited {
+			out = append(out, item{
+				ID:        s.id,
+				Profile:   s.profile,
+				StartedAt: s.startedAt.UTC().Format(time.RFC3339),
+				Attached:  s.sub != nil,
+			})
+		}
 		s.mu.Unlock()
 	}
 	a.terminalMu.Unlock()

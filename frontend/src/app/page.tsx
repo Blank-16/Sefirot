@@ -1014,6 +1014,12 @@ export default function ArchivePage() {
               visible={activeView === "terminal"}
               onFocusChange={setTerminalFocused}
               onSessionsChange={setLiveTerminalCount}
+              onEmptyExit={() => {
+                if (activeViewRef.current !== "terminal") return;
+                setTerminalFocused(false);
+                setActiveView("home");
+                void refreshHome();
+              }}
               className="min-h-0 flex-1"
             />
           </div>

@@ -28,6 +28,7 @@ export interface TerminalViewProps {
   visible?: boolean;
   onFocusChange?: (focused: boolean) => void;
   onSessionsChange?: (count: number) => void;
+  onEmptyExit?: () => void;
   className?: string;
 }
 
@@ -217,6 +218,7 @@ export function TerminalView({
   visible = true,
   onFocusChange,
   onSessionsChange,
+  onEmptyExit,
   className,
 }: TerminalViewProps) {
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
@@ -226,7 +228,13 @@ export function TerminalView({
   const wsRef = React.useRef<WebSocket | null>(null);
   const resizeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSessionRef = React.useRef<string | null>(null);
-  const unmountedRef = React.useRef(false);
+  const sessionsRef = React.useRef<TerminalSession[]>([]);
+  const visibleRef = React.useRef(visible);
+  const onEmptyExitRef = React.useRef(onEmptyExit);
+  const mountGenRef = React.useRef(0);
+  const refreshSeqRef = React.useRef(0);
+  const stoppingIdsRef = React.useRef<Set<string>>(new Set());
+  const exitedDuringStopRef = React.useRef(false);
   const autoAttachedRef = React.useRef(false);
 
   const [profiles, setProfiles] = React.useState<TerminalProfile[]>([]);
@@ -241,7 +249,8 @@ export function TerminalView({
   const [error, setError] = React.useState("");
   const [focused, setFocused] = React.useState(false);
 
-  activeSessionRef.current = activeSessionId;
+  visibleRef.current = visible;
+  onEmptyExitRef.current = onEmptyExit;
 
   const emitFocus = React.useCallback(
     (next: boolean) => {
@@ -266,13 +275,23 @@ export function TerminalView({
     }
   }, []);
 
-  const refreshSessions = React.useCallback(async () => {
+  const applySessions = React.useCallback(
+    (list: TerminalSession[]) => {
+      sessionsRef.current = list;
+      setSessions(list);
+      onSessionsChange?.(list.length);
+    },
+    [onSessionsChange],
+  );
+
+  const refreshSessions = React.useCallback(async (): Promise<TerminalSession[] | null> => {
+    const seq = ++refreshSeqRef.current;
     const resp = await getTerminalSessions();
+    if (seq !== refreshSeqRef.current) return null;
     const list = resp.sessions ?? [];
-    setSessions(list);
-    onSessionsChange?.(list.length);
+    applySessions(list);
     return list;
-  }, [onSessionsChange]);
+  }, [applySessions]);
 
   const closeSocket = React.useCallback(() => {
     const existing = wsRef.current;
@@ -290,8 +309,10 @@ export function TerminalView({
 
   const attachSession = React.useCallback(
     async (sessionId: string) => {
+      const gen = mountGenRef.current;
       closeSocket();
       setError("");
+      exitedDuringStopRef.current = false;
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
       setConnState("connecting");
@@ -299,7 +320,7 @@ export function TerminalView({
 
       try {
         const { ticket } = await getTerminalTicket();
-        if (unmountedRef.current || activeSessionRef.current !== sessionId) return;
+        if (mountGenRef.current !== gen || activeSessionRef.current !== sessionId) return;
         const url = buildTerminalWsUrl(sessionId, ticket);
         const ws = new WebSocket(url);
         ws.binaryType = "arraybuffer";
@@ -308,8 +329,10 @@ export function TerminalView({
         ws.onopen = () => {
           if (wsRef.current !== ws) return;
           setConnState("connected");
-          sendResize();
-          termRef.current?.focus();
+          if (visibleRef.current) {
+            sendResize();
+            termRef.current?.focus();
+          }
         };
 
         ws.onmessage = (event) => {
@@ -329,22 +352,62 @@ export function TerminalView({
         ws.onclose = (event) => {
           if (wsRef.current !== ws) return;
           wsRef.current = null;
-          setConnState(event.reason === "process ended" ? "exited" : "disconnected");
+          if (event.reason === "process ended") {
+            if (stoppingIdsRef.current.has(sessionId)) return;
+            const wasActive = activeSessionRef.current === sessionId;
+            if (wasActive) {
+              activeSessionRef.current = null;
+              exitedDuringStopRef.current = true;
+              setActiveSessionId(null);
+              setConnState("exited");
+              termRef.current?.clear();
+              emitFocus(false);
+            }
+            void (async () => {
+              let list: TerminalSession[] | null;
+              try {
+                list = await refreshSessions();
+              } catch {
+                if (mountGenRef.current !== gen) return;
+                applySessions(sessionsRef.current.filter((s) => s.id !== sessionId));
+                return;
+              }
+              if (mountGenRef.current !== gen || list === null) return;
+              const remaining = list.filter((s) => s.id !== sessionId);
+              if (remaining.length !== list.length) {
+                applySessions(remaining);
+              }
+              if (activeSessionRef.current !== null || !wasActive) return;
+              exitedDuringStopRef.current = false;
+              if (remaining.length > 0) {
+                void attachSession(remaining[0]!.id);
+                return;
+              }
+              setConnState("idle");
+              if (visibleRef.current) {
+                emitFocus(false);
+                onEmptyExitRef.current?.();
+              }
+            })();
+            return;
+          }
+          setConnState("disconnected");
           void refreshSessions().catch(() => {});
         };
       } catch (err) {
+        if (mountGenRef.current !== gen || activeSessionRef.current !== sessionId) return;
         setConnState("disconnected");
         const msg = err instanceof Error ? err.message : "Failed to obtain terminal ticket.";
         setError(msg);
         toast.error(msg);
       }
     },
-    [closeSocket, refreshSessions, sendResize],
+    [applySessions, closeSocket, emitFocus, refreshSessions, sendResize],
   );
 
   // Initialize local xterm assets once.
   React.useEffect(() => {
-    unmountedRef.current = false;
+    const gen = ++mountGenRef.current;
     let disposed = false;
     let onDataSub: XtermDisposable | null = null;
     let textareaFocusHandler: (() => void) | null = null;
@@ -399,7 +462,11 @@ export function TerminalView({
 
     return () => {
       disposed = true;
-      unmountedRef.current = true;
+      if (mountGenRef.current === gen) {
+        mountGenRef.current += 1;
+      }
+      autoAttachedRef.current = false;
+      activeSessionRef.current = null;
       closeSocket();
       if (boundTextarea && textareaFocusHandler) {
         boundTextarea.removeEventListener("focus", textareaFocusHandler);
@@ -433,7 +500,7 @@ export function TerminalView({
           list[0];
         if (preferred) setSelectedProfile(preferred.id);
 
-        if (existing.length > 0 && !activeSessionRef.current && !autoAttachedRef.current) {
+        if (existing && existing.length > 0 && !activeSessionRef.current && !autoAttachedRef.current) {
           if (termRef.current) {
             autoAttachedRef.current = true;
             void attachSession(existing[0]!.id);
@@ -515,24 +582,41 @@ export function TerminalView({
   const handleStop = async (sessionId: string) => {
     if (stoppingId) return;
     setStoppingId(sessionId);
+    stoppingIdsRef.current.add(sessionId);
     setError("");
     try {
       await stopTerminal(sessionId);
       if (activeSessionRef.current === sessionId) {
+        activeSessionRef.current = null;
         closeSocket();
         setActiveSessionId(null);
         setConnState("idle");
         termRef.current?.clear();
+        emitFocus(false);
       }
       const next = await refreshSessions();
-      if (!activeSessionRef.current && next.length > 0) {
-        await attachSession(next[0]!.id);
+      if (!activeSessionRef.current && next) {
+        if (next.length > 0) {
+          exitedDuringStopRef.current = false;
+          await attachSession(next[0]!.id);
+        } else if (exitedDuringStopRef.current) {
+          exitedDuringStopRef.current = false;
+          setConnState("idle");
+          if (visibleRef.current) {
+            emitFocus(false);
+            onEmptyExitRef.current?.();
+          }
+        }
       }
     } catch (err) {
+      if (activeSessionRef.current === sessionId && !wsRef.current) {
+        setConnState("disconnected");
+      }
       const msg = err instanceof Error ? err.message : "Failed to stop terminal session.";
       setError(msg);
       toast.error(msg);
     } finally {
+      stoppingIdsRef.current.delete(sessionId);
       setStoppingId(null);
     }
   };

@@ -299,3 +299,32 @@ func TestDetachedTerminalIsEndedAfterIdleTimeout(t *testing.T) {
 	}
 	t.Fatal("an unattended session must be ended after the idle timeout")
 }
+
+func TestExitedTerminalExcludedFromSessionsList(t *testing.T) {
+	a := newTestApp(t)
+	s := &terminalSession{
+		id:        "exited-session",
+		profile:   "shell",
+		startedAt: time.Now(),
+		exited:    true,
+		finished:  make(chan struct{}),
+		done:      make(chan struct{}),
+		replay:    newRingBuffer(64),
+	}
+	a.terminalMu.Lock()
+	a.terminals[s.id] = s
+	a.terminalMu.Unlock()
+	defer func() {
+		a.terminalMu.Lock()
+		delete(a.terminals, s.id)
+		a.terminalMu.Unlock()
+		close(s.done)
+	}()
+
+	rec, body := a.do(t, "GET", "/api/terminal/sessions", nil)
+	expect(t, rec, 200)
+	sessions := body["sessions"].([]any)
+	if len(sessions) != 0 {
+		t.Fatalf("exited session must not be listed while pending cleanup: %v", sessions)
+	}
+}
