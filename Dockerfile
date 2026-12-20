@@ -14,7 +14,7 @@ RUN mkdir -p public/vendor/prettier public/vendor/mathjax/output/chtml/fonts \
  && cp -r node_modules/mathjax-full/es5/output/chtml/fonts/woff-v2 public/vendor/mathjax/output/chtml/fonts/woff-v2 \
  && npm run build
 
-FROM golang:1.25-alpine AS backend
+FROM golang:1.26-alpine AS backend
 WORKDIR /app/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
