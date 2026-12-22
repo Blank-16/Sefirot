@@ -8,11 +8,11 @@ SEFIROT supports source-first scientific documents in the existing vault: resear
 
 ## Requirements
 
-- Go 1.25 or newer
-- Node.js 20.19+/22.12+ and npm only when building local frontend assets; otherwise the UI falls back to CDN assets
+- Go 1.26 or newer
+- Node.js 26 LTS (or 24 Maintenance LTS) and npm when building frontend assets
 - Optional CLI tools on the host `PATH`: `claude`, `codex`, `gemini`, `aider`, and `agy`
 - Optional [Ollama](https://ollama.com/) for local semantic embeddings
-- For the native desktop shell: Rust stable, Node.js 20.19+/22.12+, and the platform prerequisites documented in [`desktop/README.md`](desktop/README.md)
+- For the native desktop shell: Rust stable, Node.js 26 LTS, and the platform prerequisites documented in [`desktop/README.md`](desktop/README.md)
 
 ## Run
 
@@ -271,7 +271,7 @@ The repository includes tests for HTML extraction, metadata, relationship parsin
 
 ## Developer toolchains versus end-user requirements
 
-Building from source requires Go 1.25+, Node.js/npm for frontend assets, and Rust/Cargo for the Tauri desktop package. These are developer/build dependencies. The intended end-user desktop distribution bundles the compiled Tauri application, Go backend sidecar, and frontend assets; users do not install Go, Rust, or Node.js. Linux desktop packages may depend on the system WebKitGTK runtime, and Windows may need WebView2. See `docs/ARCHITECTURE.md` for package boundaries and distribution details.
+Building from source requires Go 1.26+, Node.js/npm for frontend assets, and Rust/Cargo for the Tauri desktop package. These are developer/build dependencies. The intended end-user desktop distribution bundles the compiled Tauri application, Go backend sidecar, and frontend assets; users do not install Go, Rust, or Node.js. Linux desktop packages may depend on the system WebKitGTK runtime, and Windows may need WebView2. See `docs/ARCHITECTURE.md` for package boundaries and distribution details.
 
 ## Research workspace and scientific notation
 

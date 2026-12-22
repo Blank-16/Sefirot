@@ -1,4 +1,4 @@
-FROM node:22-alpine AS frontend
+FROM node:26-alpine AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci
@@ -25,7 +25,7 @@ COPY --from=frontend /app/frontend/public/boot.html ./web/boot.html
 COPY --from=frontend /app/frontend/public/brand.svg ./web/brand.svg
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /sefirot .
 
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates git bash tzdata \
  && adduser -D -u 10001 sefirot \
  && mkdir -p /data && chown sefirot:sefirot /data
