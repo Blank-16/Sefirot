@@ -18,7 +18,7 @@ SEFIROT supports source-first scientific documents in the existing vault: resear
 
 ```sh
 # Optional but recommended: vendor frontend dependencies for offline use
-npm install
+npm --prefix frontend ci
 npm run frontend:build
 
 cd backend
@@ -275,7 +275,7 @@ Building from source requires Go 1.26+, Node.js/npm for frontend assets, and Rus
 
 ## Research workspace and scientific notation
 
-The editor includes a TeX insertion palette and renders TeX/MathML through a locally bundled MathJax distribution after `npm install` and `npm run frontend:build`. Supported authoring includes inline and display math, aligned equations, matrices, common operators, Dirac bra-ket notation, and `mhchem` chemical equations. The underlying TeX source remains in the Markdown source.
+The editor includes a TeX insertion palette and renders TeX/MathML through a locally bundled MathJax distribution after `npm --prefix frontend ci` and `npm run frontend:build`. Supported authoring includes inline and display math, aligned equations, matrices, common operators, Dirac bra-ket notation, and `mhchem` chemical equations. The underlying TeX source remains in the Markdown source.
 
 The Research workspace stores paper metadata, author lists, abstracts, DOI/publication details, keywords, reading status, personal notes, attached original PDFs, citation records, and page-based annotations in SQLite. PDF uploads are preserved unchanged inside the vault and are limited to 100 MiB. Research records are separate from existing HTML note files, so the existing vault format is not rewritten.
 

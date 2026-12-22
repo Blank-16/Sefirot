@@ -3,8 +3,8 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Push-Location $Root
 try {
-    npm install
-    if ($LASTEXITCODE -ne 0) { throw "Root npm install failed" }
+    npm --prefix frontend ci
+    if ($LASTEXITCODE -ne 0) { throw "Frontend npm ci failed" }
     npm run frontend:build
     if ($LASTEXITCODE -ne 0) { throw "Frontend asset build failed" }
     if ($Target) {

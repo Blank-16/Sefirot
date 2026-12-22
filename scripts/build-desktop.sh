@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET="${1:-}"
 cd "$ROOT"
-npm install
+npm --prefix frontend ci
 npm run frontend:build
 if [[ -n "$TARGET" ]]; then
   ./scripts/build-desktop-sidecar.sh "$TARGET"

@@ -4,9 +4,9 @@ The desktop application is a Tauri v2 shell around the same Go server used by br
 
 ## Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - Rust stable and the platform's Tauri prerequisites
-- Node.js 20.19+ or 22.12+
+- Node.js 26 LTS (or 24 Maintenance LTS)
 
 ## Build
 
