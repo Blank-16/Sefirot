@@ -75,10 +75,11 @@ func EnsureRootDirs(root *os.Root, rel string) error {
 const ReservedDir = ".sefirot"
 
 var reservedDirs = map[string]bool{
-	ReservedDir: true,
-	".git":      true,
-	".obsidian": true,
-	".trash":    true,
+	ReservedDir:    true,
+	".git":         true,
+	".obsidian":    true,
+	".trash":       true,
+	"node_modules": true,
 }
 
 func IsReserved(rel string) bool {

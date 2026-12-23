@@ -90,6 +90,7 @@ func TestObsidianSyncImportExportAndSkipRawHTML(t *testing.T) {
 	writeFile(t, obs, ".obsidian/app.json", "{}")
 	writeFile(t, obs, ".git/HEAD", "ref: refs/heads/main\n")
 	writeFile(t, obs, ".trash/Old.md", "# trash\n")
+	writeFile(t, obs, "node_modules/pkg/README.md", "# ignored\n")
 	writeFile(t, obs, ".hidden.md", "# hidden\n")
 
 	saveMD(t, env, "Sefirot/Beta.html", "# Beta\n\nRound trip text.\n")
@@ -97,6 +98,7 @@ func TestObsidianSyncImportExportAndSkipRawHTML(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, env.vaultDir, ".obsidian/ignored.html", "<html><body>ignored</body></html>")
+	writeFile(t, env.vaultDir, "node_modules/pkg/ignored.html", "<html><body>ignored</body></html>")
 
 	if _, err := env.svc.Configure(obs, false); err != nil {
 		t.Fatal(err)

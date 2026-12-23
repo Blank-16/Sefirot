@@ -52,6 +52,7 @@ var syncAssetExts = map[string]bool{
 const VaultRepoGitignore = `.sefirot/
 .obsidian/
 .trash/
+node_modules/
 index.db
 index.db*
 settings.json

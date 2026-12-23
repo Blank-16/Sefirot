@@ -385,20 +385,18 @@ func StartWatcher(root *os.Root, db *database.Database, vaultDir string) (*Vault
 				if !ok {
 					return
 				}
-				if ev.Op&fsnotify.Create != 0 {
-					rel, relErr := filepath.Rel(vaultPath, ev.Name)
-					if relErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-						if f, openErr := root.Open(filepath.ToSlash(rel)); openErr == nil {
-							info, statErr := f.Stat()
-							_ = f.Close()
-							if statErr == nil && info.IsDir() {
-								addTree(ev.Name)
-							}
+				relEvent, relErr := filepath.Rel(vaultPath, ev.Name)
+				if relErr == nil && IsReserved(filepath.ToSlash(relEvent)) {
+					continue
+				}
+				if ev.Op&fsnotify.Create != 0 && relErr == nil && relEvent != "." && relEvent != ".." && !strings.HasPrefix(relEvent, ".."+string(filepath.Separator)) {
+					if f, openErr := root.Open(filepath.ToSlash(relEvent)); openErr == nil {
+						info, statErr := f.Stat()
+						_ = f.Close()
+						if statErr == nil && info.IsDir() {
+							addTree(ev.Name)
 						}
 					}
-				}
-				if relEvent, relErr := filepath.Rel(vaultPath, ev.Name); relErr == nil && IsReserved(filepath.ToSlash(relEvent)) {
-					continue
 				}
 				if !strings.EqualFold(filepath.Ext(ev.Name), ".html") || ev.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename|fsnotify.Remove) == 0 {
 					continue
