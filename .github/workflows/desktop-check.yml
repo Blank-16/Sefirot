@@ -38,7 +38,7 @@ jobs:
         run: npm --prefix frontend ci && npm run frontend:build
       - name: Build native Go sidecar
         shell: bash
-        run: ./scripts/build-desktop-sidecar.sh
+        run: bash ./scripts/build-desktop-sidecar.sh
       - name: Install Tauri CLI
         run: npm --prefix desktop install
       - name: Compile Tauri desktop shell
