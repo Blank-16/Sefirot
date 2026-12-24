@@ -133,7 +133,9 @@ fn main() {
             });
             Ok(())
         })
-        .on_event(|app, event| {
+        .build(tauri::generate_context!())
+        .expect("failed to build SEFIROT desktop shell")
+        .run(|app, event| {
             if matches!(event, RunEvent::Exit) {
                 if let Some(state) = app.try_state::<BackendChild>() {
                     if let Ok(mut backend) = state.0.lock() {
@@ -143,13 +145,11 @@ fn main() {
                                 let _ = receiver.recv_timeout(Duration::from_secs(5));
                             }
                         }
-                        if let Some(mut child) = backend.child.take() {
+                        if let Some(child) = backend.child.take() {
                             let _ = child.kill();
                         }
                     }
                 }
             }
-        })
-        .run(tauri::generate_context!())
-        .expect("failed to run SEFIROT desktop shell");
+        });
 }

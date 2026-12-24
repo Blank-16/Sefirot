@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TARGET="${1:-$(rustc -vV | sed -n 's/^host: //p')}"
+TARGET="${1:-$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')}"
 if [[ -z "$TARGET" ]]; then
   echo "Could not determine Rust target triple. Pass it explicitly." >&2
   exit 1

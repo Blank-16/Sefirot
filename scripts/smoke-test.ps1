@@ -7,10 +7,14 @@ $Ready = Join-Path $Temp "ready.txt"
 $Stdout = Join-Path $Temp "stdout.log"
 $Stderr = Join-Path $Temp "stderr.log"
 $Process = $null
+$Pushed = $false
 try {
     Push-Location (Join-Path $Root "backend")
+    $Pushed = $true
     go build -o $Binary .
+    if ($LASTEXITCODE -ne 0) { throw "Go build failed with exit code $LASTEXITCODE" }
     Pop-Location
+    $Pushed = $false
     $Process = Start-Process -FilePath $Binary -ArgumentList @("--data-dir", (Join-Path $Temp "data"), "--port", "0", "--ready-file", $Ready) -PassThru -RedirectStandardOutput $Stdout -RedirectStandardError $Stderr
     $Url = $null
     for ($i = 0; $i -lt 100; $i++) {
@@ -29,6 +33,6 @@ try {
     Write-Host "SEFIROT smoke test passed at $Url"
 } finally {
     if ($Process -and -not $Process.HasExited) { Stop-Process -Id $Process.Id -Force }
-    if (Get-Location | Where-Object { $_.Path -eq $Root }) { Pop-Location }
+    if ($Pushed) { Pop-Location }
     Remove-Item -Recurse -Force $Temp -ErrorAction SilentlyContinue
 }
