@@ -190,19 +190,21 @@ func run(dataDir, vaultDir, dbPath, bind string, port int, token, allowHost stri
 	baseURL := localURLForBind(bind, actualPort)
 
 	app, err := server.New(server.Config{
-		Root:         root,
-		VaultDir:     paths.VaultDir,
-		DBPath:       paths.DBPath,
-		DB:           db,
-		WebFS:        webFiles,
-		AgentGuide:   agentGuide,
-		Bind:         bind,
-		Port:         actualPort,
-		BaseURL:      baseURL,
-		Token:        effectiveToken,
-		AllowedHosts: server.ParseAllowedHosts(allowHost),
-		DevCORS:      devCORS,
-		Version:      version,
+		Root:            root,
+		VaultDir:        paths.VaultDir,
+		DBPath:          paths.DBPath,
+		DB:              db,
+		WebFS:           webFiles,
+		AgentGuide:      agentGuide,
+		UserPreferences: userPreferences,
+		WelcomeHTML:     welcomeHTML,
+		Bind:            bind,
+		Port:            actualPort,
+		BaseURL:         baseURL,
+		Token:           effectiveToken,
+		AllowedHosts:    server.ParseAllowedHosts(allowHost),
+		DevCORS:         devCORS,
+		Version:         version,
 	})
 	if err != nil {
 		return err

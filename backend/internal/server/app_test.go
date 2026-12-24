@@ -61,17 +61,18 @@ func newTestApp(t *testing.T) *testApp {
 		t.Fatal(err)
 	}
 	a, err := New(Config{
-		Root:       root,
-		VaultDir:   vault,
-		DBPath:     dbPath,
-		DB:         db,
-		WebFS:      defaultTestWebFS(),
-		AgentGuide: "<!-- sefirot-guide v2 -->\nguide",
-		Bind:       "127.0.0.1",
-		Port:       testPort,
-		BaseURL:    "http://127.0.0.1:43999",
-		Token:      "t",
-		Version:    "test",
+		Root:        root,
+		VaultDir:    vault,
+		DBPath:      dbPath,
+		DB:          db,
+		WebFS:       defaultTestWebFS(),
+		AgentGuide:  "<!-- sefirot-guide v3 -->\nguide",
+		WelcomeHTML: "<html><body>new welcome</body></html>",
+		Bind:        "127.0.0.1",
+		Port:        testPort,
+		BaseURL:     "http://127.0.0.1:43999",
+		Token:       "t",
+		Version:     "test",
 	})
 	if err != nil {
 		db.Close()
@@ -166,8 +167,11 @@ func TestReservedPathsRejectedAndResearchAssetBlocked(t *testing.T) {
 		".GIT/HEAD",
 		".obsidian/app.json",
 		".trash/deleted.html",
+		"node_modules/pkg/index.html",
+		"NODE_MODULES/pkg/index.html",
 		"sub/.git/config",
 		"sub/.obsidian/workspace.json",
+		"sub/node_modules/pkg/index.js",
 	} {
 		rec, _ := a.save(t, p, "x", nil)
 		expect(t, rec, 400)
@@ -177,6 +181,7 @@ func TestReservedPathsRejectedAndResearchAssetBlocked(t *testing.T) {
 		"/vault-assets/.git/config",
 		"/vault-assets/.obsidian/app.json",
 		"/vault-assets/.trash/deleted.html",
+		"/vault-assets/node_modules/pkg/index.js",
 	} {
 		rec, _ := a.do(t, "GET", asset, nil)
 		expect(t, rec, 400)
@@ -209,7 +214,7 @@ func TestReservedPathsRejectedAndResearchAssetBlocked(t *testing.T) {
 		t.Fatalf("expected sandbox CSP on pic.svg, got %q", rec.Header().Get("Content-Security-Policy"))
 	}
 
-	for _, rel := range []string{".git/index.html", ".obsidian/note.html", ".trash/old.html"} {
+	for _, rel := range []string{".git/index.html", ".obsidian/note.html", ".trash/old.html", "node_modules/pkg/index.html"} {
 		full := filepath.Join(a.vaultDir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
@@ -224,13 +229,13 @@ func TestReservedPathsRejectedAndResearchAssetBlocked(t *testing.T) {
 	rec, _ = a.do(t, "GET", "/api/tree", nil)
 	expect(t, rec, 200)
 	body := rec.Body.String()
-	for _, hidden := range []string{".git", ".obsidian", ".trash"} {
+	for _, hidden := range []string{".git", ".obsidian", ".trash", "node_modules"} {
 		if strings.Contains(body, `"`+hidden+`"`) {
 			t.Fatalf("tree leaked reserved directory %s: %s", hidden, body)
 		}
 	}
 	var count int
-	if err := a.db.Reader.QueryRow(`SELECT COUNT(*) FROM notes WHERE path LIKE '.git/%' OR path LIKE '.obsidian/%' OR path LIKE '.trash/%'`).Scan(&count); err != nil {
+	if err := a.db.Reader.QueryRow(`SELECT COUNT(*) FROM notes WHERE path LIKE '.git/%' OR path LIKE '.obsidian/%' OR path LIKE '.trash/%' OR path LIKE 'node_modules/%'`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -728,7 +733,7 @@ func TestLegacyWelcomeAndGuidesUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(p)
-	if string(got) != welcomeSeed {
+	if string(got) != a.welcomeHTML {
 		t.Fatal("untouched legacy welcome note must be replaced")
 	}
 
@@ -749,6 +754,27 @@ func TestLegacyWelcomeAndGuidesUpgrade(t *testing.T) {
 	kept, _ := os.ReadFile(filepath.Join(a.vaultDir, "CLAUDE.md"))
 	if !strings.Contains(string(kept), "custom") {
 		t.Fatal("edited guide must never be overwritten")
+	}
+
+	a.userPreferences = "# User preferences\ndefault\n"
+	if err := a.seedUserPreferences(); err != nil {
+		t.Fatal(err)
+	}
+	prefsPath := filepath.Join(a.vaultDir, userPreferencesFile)
+	gotPrefs, err := os.ReadFile(prefsPath)
+	if err != nil || string(gotPrefs) != a.userPreferences {
+		t.Fatalf("expected seeded userPreferences.md, got %q err=%v", string(gotPrefs), err)
+	}
+	customPrefs := "# User preferences\ncustom user edit\n"
+	if err := os.WriteFile(prefsPath, []byte(customPrefs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.seedUserPreferences(); err != nil {
+		t.Fatal(err)
+	}
+	keptPrefs, _ := os.ReadFile(prefsPath)
+	if string(keptPrefs) != customPrefs {
+		t.Fatalf("edited userPreferences.md must never be overwritten, got %q", string(keptPrefs))
 	}
 }
 

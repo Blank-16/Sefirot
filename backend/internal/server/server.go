@@ -15,19 +15,21 @@ import (
 )
 
 type Config struct {
-	Root         *os.Root
-	VaultDir     string
-	DBPath       string
-	DB           *database.Database
-	WebFS        fs.FS
-	AgentGuide   string
-	Bind         string
-	Port         int
-	BaseURL      string
-	Token        string
-	AllowedHosts []string
-	DevCORS      bool
-	Version      string
+	Root            *os.Root
+	VaultDir        string
+	DBPath          string
+	DB              *database.Database
+	WebFS           fs.FS
+	AgentGuide      string
+	UserPreferences string
+	WelcomeHTML     string
+	Bind            string
+	Port            int
+	BaseURL         string
+	Token           string
+	AllowedHosts    []string
+	DevCORS         bool
+	Version         string
 }
 
 type treeCache struct {
@@ -70,20 +72,22 @@ type profileCacheEntry struct {
 }
 
 type App struct {
-	root           *os.Root
-	vaultDir       string
-	dbPath         string
-	bind           string
-	port           int
-	baseURL        string
-	version        string
-	token          string
-	isLoopback     bool
-	allowedHosts   []string
-	strictLoopback bool
-	devCORS        bool
-	webFS          fs.FS
-	agentGuide     string
+	root            *os.Root
+	vaultDir        string
+	dbPath          string
+	bind            string
+	port            int
+	baseURL         string
+	version         string
+	token           string
+	isLoopback      bool
+	allowedHosts    []string
+	strictLoopback  bool
+	devCORS         bool
+	webFS           fs.FS
+	agentGuide      string
+	userPreferences string
+	welcomeHTML     string
 
 	db           *database.Database
 	embeddings   *semantic.EmbeddingService
@@ -130,28 +134,30 @@ func New(cfg Config) (*App, error) {
 		stateDir = filepath.Dir(cfg.VaultDir)
 	}
 	a := &App{
-		root:           cfg.Root,
-		vaultDir:       cfg.VaultDir,
-		dbPath:         cfg.DBPath,
-		bind:           cfg.Bind,
-		port:           cfg.Port,
-		baseURL:        cfg.BaseURL,
-		version:        cfg.Version,
-		token:          token,
-		isLoopback:     isLoopback,
-		allowedHosts:   allowedHosts,
-		strictLoopback: strictLoopback,
-		devCORS:        cfg.DevCORS,
-		webFS:          webFS,
-		agentGuide:     cfg.AgentGuide,
-		db:             cfg.DB,
-		embeddings:     semantic.NewEmbeddingService(cfg.DB),
-		settings:       &settingsStore{path: filepath.Join(stateDir, "settings.json")},
-		locks:          locks,
-		events:         events,
-		tickets:        newTicketStore(),
-		shutdown:       make(chan struct{}),
-		terminals:      make(map[string]*terminalSession),
+		root:            cfg.Root,
+		vaultDir:        cfg.VaultDir,
+		dbPath:          cfg.DBPath,
+		bind:            cfg.Bind,
+		port:            cfg.Port,
+		baseURL:         cfg.BaseURL,
+		version:         cfg.Version,
+		token:           token,
+		isLoopback:      isLoopback,
+		allowedHosts:    allowedHosts,
+		strictLoopback:  strictLoopback,
+		devCORS:         cfg.DevCORS,
+		webFS:           webFS,
+		agentGuide:      cfg.AgentGuide,
+		userPreferences: cfg.UserPreferences,
+		welcomeHTML:     cfg.WelcomeHTML,
+		db:              cfg.DB,
+		embeddings:      semantic.NewEmbeddingService(cfg.DB),
+		settings:        &settingsStore{path: filepath.Join(stateDir, "settings.json")},
+		locks:           locks,
+		events:          events,
+		tickets:         newTicketStore(),
+		shutdown:        make(chan struct{}),
+		terminals:       make(map[string]*terminalSession),
 	}
 	a.syncSvc = vaultsync.NewService(vaultsync.Options{
 		Root:      cfg.Root,

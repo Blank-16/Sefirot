@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Welcome to SEFIROT</title><meta name="description" content="A local-first HTML knowledge workspace with full-text search, wiki-links, interactive notes, and CLI agent harnesses."><meta name="vault:type" content="guide"><meta name="vault:tags" content="getting-started, knowledge-management, sefirot, cli-agents">
+<style>:root{--vault-bg:#090B09;--vault-surface:#11140F;--vault-ink:#E9E8DF;--vault-line:#34382E;--vault-accent:#B69B5B}body{font:17px/1.7 Georgia,"Palatino Linotype",serif;max-width:760px;margin:3rem auto;padding:0 1.25rem;color:var(--vault-ink);background:var(--vault-bg)}h1,h2,h3{color:var(--vault-ink);font-weight:400}h3{margin:1.25rem 0 .4rem;font-size:1.05rem}a{color:var(--vault-accent)}code,kbd{background:var(--vault-surface);padding:.1em .35em}pre{overflow-x:auto;margin:.4rem 0 1rem;padding:.75rem .9rem;border:1px solid var(--vault-line);border-radius:2px;background:var(--vault-surface);color:var(--vault-ink);font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}pre code{padding:0;background:transparent}.demo{border:1px solid var(--vault-line);border-radius:2px;padding:1rem;background:var(--vault-surface);color:var(--vault-ink)}.demo input{padding:.6rem;background:var(--vault-bg);color:var(--vault-ink);border:1px solid var(--vault-line);border-radius:2px;width:7rem}.demo button{padding:.6rem .9rem;border-radius:2px;border:1px solid var(--vault-accent);background:transparent;color:var(--vault-ink);cursor:pointer}.result{font-size:1.5rem;font-weight:700}</style></head><body>
+<h1>Welcome to SEFIROT</h1><p><strong>The Archive</strong>: a local-first space to capture, connect, and retrieve knowledge.</p><p>Your notes are real HTML files stored in this installation's vault directory, with a SQLite FTS5 index for fast search.</p>
+<h2>Wiki-links</h2><p>In Markdown mode, wrap a note name in double square brackets to link to it. Clicking a link to a note that does not exist yet offers to create it.</p>
+<h2>HTML and JavaScript are first-class</h2><p>This calculator runs directly inside the isolated preview frame:</p>
+<div class="demo"><label>First number <input id="a" type="number" value="12"></label> <label>Second number <input id="b" type="number" value="30"></label> <button id="add">Add</button><p class="result" id="result">42</p></div>
+<h2>Quick start</h2><ul><li>Create notes and folders from the left sidebar.</li><li>Use <code>[[Page Name]]</code> for wiki-links in Markdown mode.</li><li>Switch to Raw HTML to author complete documents.</li><li>Search with <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>K</kbd>.</li></ul>
+<h2>Node packages in the vault</h2><p>You can run <code>npm init -y</code> and <code>npm install &lt;package&gt;</code> inside the vault from the Terminal view. The <code>node_modules/</code> directory remains on disk for Node scripts and CLI tools, while SEFIROT hides it from the sidebar tree, search index, exports, asset serving, file watcher, and Obsidian sync.</p>
+<h2>Agent preferences</h2><p>Edit <code>userPreferences.md</code> in the vault root to set your preferred tone, note depth, citation style, environment details, and custom rules. SEFIROT creates it once without overwriting edits, and the agent guides (<code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>CODEX.md</code>, <code>GEMINI.md</code>, <code>CONVENTIONS.md</code>) instruct CLI tools to read it before writing.</p>
+<h2>CLI agent harnesses</h2><p>Open the <strong>Terminal</strong> view to launch a shell or any supported coding CLI found on your <code>PATH</code>. Install the ones you want, then restart SEFIROT so they are detected:</p>
+<h3>Antigravity CLI (<code>agy</code>)</h3><pre><code># macOS / Linux / WSL
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+
+# Windows (PowerShell)
+irm https://antigravity.google/cli/install.ps1 | iex
+
+# Windows (CMD)
+curl -fsSL https://antigravity.google/cli/install.cmd -o install.cmd &amp;&amp; install.cmd &amp;&amp; del install.cmd</code></pre>
+<h3>Claude Code (<code>claude</code>)</h3><pre><code># macOS / Linux / WSL
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Windows (PowerShell)
+irm https://claude.ai/install.ps1 | iex
+
+# npm alternative
+npm install -g @anthropic-ai/claude-code</code></pre>
+<h3>Codex CLI (<code>codex</code>)</h3><pre><code># npm
+npm install -g @openai/codex
+
+# macOS / Linux
+curl -fsSL https://chatgpt.com/codex/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"</code></pre>
+<h3>Gemini CLI (<code>gemini</code>)</h3><pre><code># npm
+npm install -g @google/gemini-cli
+
+# Run without installing globally
+npx @google/gemini-cli</code></pre>
+<h3>Aider (<code>aider</code>)</h3><pre><code># Python
+python -m pip install aider-install &amp;&amp; aider-install
+
+# macOS / Linux
+curl -LsSf https://aider.chat/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://aider.chat/install.ps1 | iex"</code></pre>
+<script>document.getElementById('add').addEventListener('click',()=>{const a=Number(document.getElementById('a').value)||0;const b=Number(document.getElementById('b').value)||0;document.getElementById('result').textContent=String(a+b)});</script>
+</body></html>

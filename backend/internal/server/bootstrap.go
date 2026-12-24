@@ -14,20 +14,10 @@ import (
 	"sefirot/internal/vaultfs"
 )
 
-const welcomeSeed = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Welcome to SEFIROT</title><meta name="description" content="A local-first HTML knowledge workspace with full-text search, wiki-links, and interactive notes."><meta name="vault:type" content="guide"><meta name="vault:tags" content="getting-started, knowledge-management, sefirot">
-<style>:root{--vault-bg:#090B09;--vault-surface:#11140F;--vault-ink:#E9E8DF;--vault-line:#34382E;--vault-accent:#B69B5B}body{font:17px/1.7 Georgia,"Palatino Linotype",serif;max-width:760px;margin:3rem auto;padding:0 1.25rem;color:var(--vault-ink);background:var(--vault-bg)}h1,h2{color:var(--vault-ink);font-weight:400}a{color:var(--vault-accent)}code,kbd{background:var(--vault-surface);padding:.1em .35em}.demo{border:1px solid var(--vault-line);border-radius:2px;padding:1rem;background:var(--vault-surface);color:var(--vault-ink)}.demo input{padding:.6rem;background:var(--vault-bg);color:var(--vault-ink);border:1px solid var(--vault-line);border-radius:2px;width:7rem}.demo button{padding:.6rem .9rem;border-radius:2px;border:1px solid var(--vault-accent);background:transparent;color:var(--vault-ink);cursor:pointer}.result{font-size:1.5rem;font-weight:700}</style></head><body>
-<h1>Welcome to SEFIROT</h1><p><strong>The Archive</strong>: a local-first space to capture, connect, and retrieve knowledge.</p><p>Your notes are real HTML files stored in this installation's vault directory, with a SQLite FTS5 index for fast search.</p>
-<h2>Wiki-links</h2><p>In Markdown mode, wrap a note name in double square brackets to link to it. Clicking a link to a note that does not exist yet offers to create it.</p>
-<h2>HTML and JavaScript are first-class</h2><p>This calculator runs directly inside the isolated preview frame:</p>
-<div class="demo"><label>First number <input id="a" type="number" value="12"></label> <label>Second number <input id="b" type="number" value="30"></label> <button id="add">Add</button><p class="result" id="result">42</p></div>
-<h2>Quick start</h2><ul><li>Create notes and folders from the left sidebar.</li><li>Use <code>[[Page Name]]</code> for wiki-links in Markdown mode.</li><li>Switch to Raw HTML to author complete documents.</li><li>Search with <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>K</kbd>.</li></ul>
-<script>document.getElementById('add').addEventListener('click',()=>{const a=Number(document.getElementById('a').value)||0;const b=Number(document.getElementById('b').value)||0;document.getElementById('result').textContent=String(a+b)});</script>
-</body></html>`
-
 var legacyWelcomeHashes = map[string]bool{
 	"2e0718a152db15ee15cbece5a5abb61cf8ee3ad41d3c6551722e5ec642f029ec": true,
 	"00d1376a67f2928fbbdf05e1e8fad07719044579aadb9589fc3aaac2a5576486": true,
+	"563ed2bed1d1e67cc7c92329d40a37908cf513a2b5cef2f338f7ed88acc43660": true,
 }
 
 func (a *App) Bootstrap() error {
@@ -43,6 +33,9 @@ func (a *App) Bootstrap() error {
 	if err := a.seedAgentGuides(); err != nil {
 		return err
 	}
+	if err := a.seedUserPreferences(); err != nil {
+		return err
+	}
 	vaultfs.CleanTmp(a.root)
 	if _, err := vaultfs.PurgeExpiredTrash(a.root, time.Now()); err != nil {
 		log.Printf("trash retention: %v", err)
@@ -51,6 +44,9 @@ func (a *App) Bootstrap() error {
 }
 
 func (a *App) upgradeLegacyWelcome() error {
+	if a.welcomeHTML == "" {
+		return nil
+	}
 	raw, err := indexing.ReadRootFile(a.root, "welcome.html")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -62,7 +58,7 @@ func (a *App) upgradeLegacyWelcome() error {
 	if !legacyWelcomeHashes[hex.EncodeToString(sum[:])] {
 		return nil
 	}
-	return vaultfs.WriteAtomic(a.root, "welcome.html", []byte(welcomeSeed))
+	return vaultfs.WriteAtomic(a.root, "welcome.html", []byte(a.welcomeHTML))
 }
 
 var errHTMLFound = errors.New("html note found")
@@ -102,14 +98,18 @@ func (a *App) seed() error {
 	if err != nil {
 		return err
 	}
-	_, err = vaultfs.WriteExclusive(a.root, "welcome.html", []byte(welcomeSeed))
+	if a.welcomeHTML == "" {
+		return nil
+	}
+	_, err = vaultfs.WriteExclusive(a.root, "welcome.html", []byte(a.welcomeHTML))
 	return err
 }
 
-var agentGuideFiles = []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", "CONVENTIONS.md"}
+var agentGuideFiles = []string{"AGENTS.md", "CLAUDE.md", "CODEX.md", "GEMINI.md", "CONVENTIONS.md"}
 
 var legacyGuideHashes = map[string]bool{
 	"a6d330eee272fe33d24c961c1561d2bddf5211ee6d2ffbd573e75d730d25fef4": true,
+	"04373da05a1b549072c8bacd60e561c16ba45f37c77f7e037d35a463518b4d9d": true,
 }
 
 func (a *App) upgradeLegacyGuides() error {
@@ -146,4 +146,14 @@ func (a *App) seedAgentGuides() error {
 		}
 	}
 	return nil
+}
+
+const userPreferencesFile = "userPreferences.md"
+
+func (a *App) seedUserPreferences() error {
+	if a.userPreferences == "" {
+		return nil
+	}
+	_, err := vaultfs.WriteExclusive(a.root, userPreferencesFile, []byte(a.userPreferences))
+	return err
 }

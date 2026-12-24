@@ -1,4 +1,4 @@
-<!-- sefirot-guide v2 -->
+<!-- sefirot-guide v3 -->
 
 # SEFIROT agent guide
 
@@ -9,19 +9,21 @@ You are working inside a SEFIROT archive: a local knowledge vault. The current d
 - A note is an `.html` file. Markdown notes are stored as HTML with the Markdown source embedded, so the app can render and edit them.
 - **Write notes through the API, not by creating `.md` or `.html` files by hand.** Files you drop into the folder as `.md` are not notes. Raw `.html` is only for pages that need custom markup or scripts (calculators, diagrams); everything else is Markdown.
 - The API writes atomically, indexes immediately, snapshots history and refuses to overwrite by accident. Never edit `index.db` or anything under `.sefirot/`. Never write outside this folder.
+- If you install Node packages in the vault, `node_modules/` remains on disk for scripts and CLIs while SEFIROT hides it from the UI, search index, watcher, exports, asset serving, and Obsidian sync.
 
 ## 2. Workflow for every request
 
-1. **Understand.** Restate the goal in one sentence. If it is ambiguous in a way that changes the result, ask one question before writing.
-2. **Look before you write.**
+1. **Read preferences.** Read `userPreferences.md` in the vault root (when present) and apply the user's preferences unless the current prompt explicitly overrides them.
+2. **Understand.** Restate the goal in one sentence. If it is ambiguous in a way that changes the result, ask one question before writing.
+3. **Look before you write.**
    - `curl -sG --data-urlencode 'q=your topic' "$SEFIROT_URL/api/search"`
    - `curl -sG --data-urlencode 'path=Folder/Note.html' "$SEFIROT_URL/api/ai/context"` returns the summary, headings, backlinks and linked summaries of a note.
    - `curl -s "$SEFIROT_URL/api/tree"` shows the folder layout.
      If a note on the topic exists, **extend it** instead of creating a near duplicate.
-3. **Plan the structure before writing** (see section 4): which notes, which folder, which links.
-4. **Write** each note (section 3).
-5. **Verify** (section 6) and fix what you broke.
-6. **Report**: list every note created or changed with its path, say what you were unsure about, and say what you did not verify.
+4. **Plan the structure before writing** (see section 4): which notes, which folder, which links.
+5. **Write** each note (section 3).
+6. **Verify** (section 6) and fix what you broke.
+7. **Report**: list every note created or changed with its path, say what you were unsure about, and say what you did not verify.
 
 ## 3. Writing a note
 
